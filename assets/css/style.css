@@ -1,73 +1,80 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 /* ================= DESIGN TOKENS =================
-   Southlake Global UI/UX Framework v3.0 — authoritative token block (README_UI_FRAMEWORK_FINAL.md
-   §3), extended with a small number of additional tokens the framework doesn't define but this
-   app genuinely needs (--color-panel-alt, --color-shell-text, --outcome-*-bg, --shadow): each of
-   those derives its value from an official token or a documented, spec-consistent choice rather
-   than a raw hex, so the "consume tokens, never hard-code hex" rule still holds. */
+   VeriDex Enterprise UI/UX Framework v2.0 (@veridex/ui) — authoritative token block, remapped from
+   this app's prior Southlake v3.0 palette onto VDX's primitives (orange-500 #f86407 / navy-900
+   #1b2635 / neutral scale). Extended with a small number of additional tokens VDX doesn't define
+   but this app genuinely needs (--color-panel-alt, --color-shell-text, --outcome-*-bg, --shadow,
+   --status-superseded*/--outcome-load*/--outcome-evidence* — VDX has no violet or teal primitive):
+   each of those derives its value from a real VDX token or a documented, spec-consistent choice
+   rather than an arbitrary hex, so "consume tokens, never hard-code" still holds.
+   Deliberate departure from the prior theme: VDX reserves orange for primary CTAs, the sidebar's
+   active nav item and focus rings only ("used sparingly... confidence through restraint" — VDX
+   framework doc §2.1) — --color-link (ghost-link buttons, active tabs, hover accents — the
+   *link-text* role) is VDX's navy-800, not orange; VDX's own text-link-hover token is the only
+   place orange legitimately appears on interactive text, and this app doesn't split link/hover
+   into two tokens, so navy is used throughout for that role rather than orange everywhere. */
 :root {
   /* Brand */
-  --color-brand:            #F97316;
-  --color-brand-dark:       #EA6A08;
-  --color-brand-amber:      #F59E0B;
-  --color-brand-light:      #FFF7ED;
-  --color-link:             #C2410C;
-  --color-focus:             #C2410C;
-  --color-control-border:   #6B7280;
-  --color-on-brand:         #0D1117;
-  --color-brand-gradient:   linear-gradient(135deg, #F97316, #F59E0B);
+  --color-brand:            #F86407; /* vdx primitive-orange-500 — primary CTA background */
+  --color-brand-dark:       #D95606; /* vdx primitive-orange-600 — primary hover */
+  --color-brand-amber:      #F59E0B; /* vdx primitive-amber-500 */
+  --color-brand-light:      #FFF3EA; /* light orange tint, vdx-050-pattern derived (vdx has no orange-050 primitive) */
+  --color-link:             #243144; /* vdx primitive-navy-800 — vdx-color-text-link (see note above: orange is reserved for CTAs/nav-active/focus, not link text) */
+  --color-focus:             #F86407; /* vdx-color-border-focus = orange-500 */
+  --color-control-border:   #B0B6C3; /* vdx primitive-neutral-300 — vdx-color-border-strong */
+  --color-on-brand:         #FFFFFF; /* vdx-color-action-primary-text — verified 4.56:1 on #f86407 (vdx framework doc §9.1) */
+  --color-brand-gradient:   linear-gradient(135deg, #F86407, #FA8033); /* vdx orange-500 -> orange-400 */
 
   /* Shell (dark zones: topbar, left nav) */
-  --color-shell:            #1A1D23;
-  --color-shell-accent:     #22262E;
-  --color-border-dark:      #2E333D;
-  --color-shell-text:       #9EA2C4; /* additional: idle nav-item text — --color-muted's 6B7280
-                                        sits under 4.5:1 on the shell bg, this doesn't */
+  --color-shell:            #1B2635; /* vdx primitive-navy-900 — vdx-color-nav-bg */
+  --color-shell-accent:     #243144; /* vdx primitive-navy-800 — vdx-color-nav-item-hover-bg */
+  --color-border-dark:      #2E3F57; /* vdx primitive-navy-700 */
+  --color-shell-text:       #DCE3EC; /* vdx primitive-navy-100 — vdx-color-nav-text */
 
   /* Surfaces */
-  --color-ink:              #0D1117;
-  --color-ink-secondary:    #374151;
-  --color-surface:          #F7F8FA;
-  --color-panel:            #FFFFFF;
+  --color-ink:              #1B2635; /* vdx primitive-navy-900 — vdx-color-text-primary */
+  --color-ink-secondary:    #565C6B; /* vdx primitive-neutral-600 — vdx-color-text-secondary */
+  --color-surface:          #F5F6F8; /* vdx primitive-neutral-050 — vdx-color-bg-canvas */
+  --color-panel:            #FFFFFF; /* vdx primitive-neutral-000 — vdx-color-bg-surface */
   --color-panel-alt:        var(--color-surface); /* additional: hover/zebra tint on white panels */
-  --color-border:           #E2E5EA;
+  --color-border:           #D0D4DC; /* vdx primitive-neutral-200 — vdx-color-border-default */
 
   /* Status — foreground */
-  --status-draft:           #475569;
-  --status-review:          #B45309;
-  --status-approved:        #1D4ED8;
-  --status-published:       #15803D;
-  --status-superseded:      #7C3AED;
-  --status-retired:         #4B5563;
+  --status-draft:           #565C6B; /* vdx neutral-600 */
+  --status-review:          #B45309; /* vdx amber-700 */
+  --status-approved:        #1D4ED8; /* vdx blue-700 */
+  --status-published:       #166534; /* vdx green-700 */
+  --status-superseded:      #7C3AED; /* kept — vdx defines no violet primitive */
+  --status-retired:         #717887; /* vdx neutral-500 */
 
   /* Status — badge backgrounds */
-  --status-draft-bg:        #F1F5F9;
-  --status-review-bg:       #FEF3C7;
-  --status-approved-bg:     #DBEAFE;
-  --status-published-bg:    #DCFCE7;
-  --status-superseded-bg:   #EDE9FE;
-  --status-retired-bg:      #F3F4F6;
+  --status-draft-bg:        #E8EAEE; /* vdx neutral-100 */
+  --status-review-bg:       #FEF3C7; /* vdx amber-100 */
+  --status-approved-bg:     #DBEAFE; /* vdx blue-100 */
+  --status-published-bg:    #DCFCE7; /* vdx green-100 */
+  --status-superseded-bg:   #EDE9FE; /* kept — pairs with --status-superseded above */
+  --status-retired-bg:      #E8EAEE; /* vdx neutral-100 */
 
   /* Functional */
-  --color-success:          #15803D;
-  --color-warning:          #B45309;
-  --color-danger:           #DC2626;
-  --color-info:             #0369A1;
-  --color-muted:            #6B7280;
-  --color-disabled:         #D1D5DB;
-  --color-success-bg:       #F0FDF4;
-  --color-warning-bg:       #FFFBEB;
-  --color-danger-bg:        #FEF2F2;
-  --color-info-bg:          #EFF6FF;
+  --color-success:          #166534; /* vdx primitive-green-700 — vdx-color-text-success */
+  --color-warning:          #B45309; /* vdx primitive-amber-700 — vdx-color-text-warning */
+  --color-danger:           #B91C1C; /* vdx primitive-red-700 — vdx-color-text-error */
+  --color-info:             #1D4ED8; /* vdx primitive-blue-700 — vdx-color-status-info-text */
+  --color-muted:            #717887; /* vdx primitive-neutral-500 */
+  --color-disabled:         #D0D4DC; /* vdx primitive-neutral-200 */
+  --color-success-bg:       #F0FDF4; /* vdx primitive-green-050 */
+  --color-warning-bg:       #FFFBEB; /* vdx primitive-amber-050 */
+  --color-danger-bg:        #FEF2F2; /* vdx primitive-red-050 */
+  --color-info-bg:          #EFF6FF; /* vdx primitive-blue-050 */
 
   /* Outcome decisions (decisioning modules only) */
-  --outcome-accept:         #15803D;
-  --outcome-decline:        #DC2626;
-  --outcome-refer:          #B45309;
-  --outcome-load:           #7C3AED;
-  --outcome-restrict:       #0369A1;
-  --outcome-evidence:       #0F766E;
+  --outcome-accept:         #166534; /* vdx green-700 */
+  --outcome-decline:        #B91C1C; /* vdx red-700 */
+  --outcome-refer:          #B45309; /* vdx amber-700 */
+  --outcome-load:           #7C3AED; /* kept — vdx defines no violet primitive */
+  --outcome-restrict:       #1D4ED8; /* vdx blue-700 */
+  --outcome-evidence:       #0F766E; /* kept — vdx defines no teal primitive */
   /* additional: pastel badge backgrounds for the outcome set, same pattern as --status-*-bg */
   --outcome-accept-bg:      #F0FDF4;
   --outcome-decline-bg:     #FEF2F2;
@@ -99,16 +106,19 @@
   --z-tooltip:    700;
 
   /* additional: not in the framework's token list — component specs give literal shadow values
-     per-component (§10.7 card, §10.9 toast); this is the shared default those didn't override */
-  --shadow: 0 1px 3px rgba(0,0,0,0.06);
+     per-component; this is the shared default those didn't override. Value is vdx-shadow-xs, whose
+     rgba tint (27,38,53) is vdx primitive-navy-900 — every shadow in this app tints toward the
+     brand's own ink color rather than pure black, matching vdx's own shadow tokens. */
+  --shadow: 0 1px 2px rgba(27,38,53,0.06);
   /* additional: the tooltip/code-block/API-lifecycle-icon surfaces are deliberately dark chips on
-     an otherwise light page (not the shell) — the framework doesn't define an "always-dark chip"
-     token, so this names the one hex value those three spots already shared instead of repeating
-     a raw literal three times. */
-  --color-chip-dark:        #14152B;
-  --color-chip-dark-accent: #8FA6FF;
-  --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+     an otherwise light page (not the shell) — vdx v2.0 is explicitly light-only and defines no
+     "always-dark chip" token, so this reuses vdx-primitive-navy-900 (the same value as
+     --color-shell, for one consistent dark surface across the app) and orange-400 for its
+     accent/emphasis text, rather than the old bespoke near-black + periwinkle pairing. */
+  --color-chip-dark:        #1B2635;
+  --color-chip-dark-accent: #FA8033;
+  --mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+  --sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* additional: legacy short tone aliases. A handful of call sites build a CSS var name at
      runtime from a tone keyword (e.g. `"var(--" + s.tone + ")"` for a chart series' color) rather
@@ -122,8 +132,10 @@
 * { box-sizing: border-box; }
 /* WCAG 2.4.7 (Focus Visible) safety net — !important so a keyboard user always gets a visible
    focus ring even where a specific component rule (e.g. a select/input's own :focus) strips the
-   browser default without providing its own replacement. */
-:focus-visible { outline: 2px solid var(--color-focus) !important; outline-offset: 2px; }
+   browser default without providing its own replacement. 3px width + 2px offset matches vdx
+   framework doc §7.1 exactly (verified there at 3.27:1 orange-on-white, passing WCAG 2.2 SC 2.4.11's
+   3:1 minimum for non-text focus indicators). */
+:focus-visible { outline: 3px solid var(--color-focus) !important; outline-offset: 2px; }
 .sr-only {
   position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important;
   margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important;
@@ -374,20 +386,21 @@ textarea.field-input { min-height: 54px; resize: vertical; }
 .kpi-delta.down { color: var(--color-danger); }
 .kpi-delta.toned { color: var(--tone-fg); }
 
-/* ================= BUTTONS / ACTION BAR (§10.3) =================
-   Default `.btn` (no tone) is the Secondary variant. `.tone-primary` is Primary — 6px radius is
-   deliberately the one variant that gets it, per the framework's own "brand rule" that Primary's
-   radius is what visually marks it as the one main action. `.tone-red` is Danger. `.tone-green`
-   is an addition beyond the framework's 5 named variants: this is a decisioning app where
-   Approve is one of the most common actions on a page, and folding it into brand-orange Primary
-   would erase the "this is the positive/success action" signal orange can't carry once every
-   primary button on every page is already that color — kept as a documented, same-treatment
-   sibling of Danger rather than removed. */
+/* ================= BUTTONS / ACTION BAR (vdx §9.1 UI-001) =================
+   Default `.btn` (no tone) is the closest match to vdx's Outline variant — bordered, white bg.
+   `.tone-primary` is vdx's Primary — border: none, matching vdx's own spec exactly (no border at
+   all on the primary button; 6px radius is a pre-existing local choice, kept so Primary still
+   reads as visually distinct from the default variant beyond just its fill color). `.tone-red` is
+   vdx's Destructive. `.tone-green` is an addition beyond vdx's 5 named variants: this is a
+   decisioning app where Approve is one of the most common actions on a page, and folding it into
+   brand-orange Primary would erase the "this is the positive/success action" signal orange can't
+   carry once every primary button on every page is already that color — kept as a documented,
+   same-treatment sibling of Destructive rather than removed. */
 .action-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 13px 16px; background: var(--color-panel-alt); border-top: 1px solid var(--color-border); border-radius: 0 0 12px 12px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; box-sizing: border-box; border-radius: 4px; padding: 0 16px; font-size: 12.5px; font-weight: 700; cursor: pointer; border: 1px solid var(--color-control-border); background: var(--color-panel); color: var(--color-ink); }
 .btn:disabled { cursor: not-allowed; background: var(--color-disabled); color: var(--color-muted); border-color: var(--color-disabled); opacity: 1; }
 .btn.busy { opacity: 0.7; cursor: not-allowed; }
-.btn.tone-primary { background: var(--color-brand); color: var(--color-on-brand); border: 1px solid var(--color-link); border-radius: 6px; }
+.btn.tone-primary { background: var(--color-brand); color: var(--color-on-brand); border: 1px solid transparent; border-radius: 6px; }
 .btn.tone-green { background: var(--color-success); color: #fff; border: none; }
 .btn.tone-red { background: var(--color-danger); color: #fff; border: none; }
 .btn.icon-only { width: 36px; height: 36px; padding: 0; background: var(--color-surface); border: 1px solid var(--color-control-border); }

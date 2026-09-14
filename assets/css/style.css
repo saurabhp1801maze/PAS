@@ -5,7 +5,7 @@
    this app's prior Southlake v3.0 palette onto VDX's primitives (orange-500 #f86407 / navy-900
    #1b2635 / neutral scale). Extended with a small number of additional tokens VDX doesn't define
    but this app genuinely needs (--color-panel-alt, --color-shell-text, --outcome-*-bg, --shadow,
-   --status-superseded*/--outcome-load*/--outcome-evidence* — VDX has no violet or teal primitive):
+   --status-superseded, --outcome-load, --outcome-evidence — VDX has no violet or teal primitive):
    each of those derives its value from a real VDX token or a documented, spec-consistent choice
    rather than an arbitrary hex, so "consume tokens, never hard-code" still holds.
    Deliberate departure from the prior theme: VDX reserves orange for primary CTAs, the sidebar's

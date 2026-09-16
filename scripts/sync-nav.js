@@ -22,7 +22,7 @@ var PAS = stub.PAS;
 
 function navItemHtml(pageKey, label, icon, href, active) {
   return '    <a class="nav-item' + (active ? " active" : "") + '" href="' + href + '">' +
-    PAS.iconHtml(icon, { size: 13 }) + " " + label + "</a>";
+    PAS.iconHtml(icon, { size: 20 }) + " " + label + "</a>"; /* vdx-nav-item__icon */
 }
 
 function sidebarHtml(activeNavKey) {

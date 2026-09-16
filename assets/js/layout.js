@@ -297,7 +297,7 @@
         any = true;
         var active = PAS.PAGE_META[pageKey] && PAS.PAGE_META[pageKey].nav === it[0];
         var a = ui.h("a", { class: "nav-item" + (active ? " active" : ""), href: it[3], title: it[1] });
-        a.appendChild(PAS.icon(it[2], { size: 13 }));
+        a.appendChild(PAS.icon(it[2], { size: 20 })); /* vdx-nav-item__icon */
         a.appendChild(ui.h("span", { class: "nav-item-label" }, " " + it[1]));
         g.appendChild(a);
       });

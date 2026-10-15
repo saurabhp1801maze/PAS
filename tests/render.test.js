@@ -199,7 +199,7 @@ function renderText(page, query, role) { return renderDom(page, query, role).tex
 console.log("\n  content spot-checks");
 [
   ["domain-model", ["Rewrite (Transfer)", "Transfer desk", "Reissue", "Missing", "Request, then decide", "Warns only", "User & role directory", "No real authentication exists"]],
-  ["data-model", ["policy_terms", "domain_events", "reverses_transaction_id", "decideRenewal overwrites"]],
+  ["data-model", ["policy_terms", "domain_events", "reverses_transaction_id", "prior_term_id", "claim_movements", "Still different from the Veridex v4.9 ERD"]],
   ["api-reference", ["Idempotency-Key", "policyCancelled", "412", "at-least-once"]],
   ["architecture", ["At-least-once", "Camunda 8", "outbox", "Not yet", "Connected reinsurers", "Vikram & Sons", "Composable modules"]],
   ["underwriting", ["Referred on", "Authority", "Score"]],
@@ -2093,6 +2093,22 @@ console.log("\n  loyalty: tier chips genuinely narrow the ranked customer list")
   if (rowCount() !== expectedFirstPageL) { fails++; console.log("  FAIL  clearing tier filter expected " + expectedFirstPageL + " rows on page 1, got " + rowCount()); }
   else if (pagerTotalL() !== activeL.length) { fails++; console.log("  FAIL  clearing tier filter's pager states " + pagerTotalL() + ", expected real total " + activeL.length); }
   else console.log("  PASS  clearing the tier filter restores the full ranked list (" + activeL.length + " total, page reset to 1)");
+})();
+
+/* Veridex ERD alignment: the Claims tab shows each claim's id, the term in force on the loss date
+   and the reserve/payment ledger behind its totals; Term history shows one row per term, chained. */
+console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
+(function () {
+  var claimsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=claims");
+  ["CLM-2026-0439-1", "Term 2", "Reserve and payment ledger", "Opening reserve", "Seed data", "Update a claim", "Record payment"].forEach(function (needle) {
+    if (claimsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Claims tab missing \"" + needle + "\""); }
+    else console.log("  PASS  Claims tab shows \"" + needle + "\"");
+  });
+  var termsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=terms");
+  ["POL-2026-0439-T2", "POL-2026-0439-T1", "Renewed from", "Transactions"].forEach(function (needle) {
+    if (termsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Term history tab missing \"" + needle + "\""); }
+    else console.log("  PASS  Term history tab shows \"" + needle + "\"");
+  });
 })();
 
 console.log(fails === 0 ? "\nALL PAGES RENDER\n" : "\n" + fails + " FAILURE(S)\n");

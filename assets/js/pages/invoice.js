@@ -29,8 +29,10 @@
     var q = policy.quote.quote || {};
     /* Everything Accounting-specific (remittance split, reference/audit fields, due date) is read
        from PAS.invoicePayload rather than re-derived here, so this page and the downloaded JSON
-       can never disagree about who gets paid or what the reconciled totals are. */
-    var inv = PAS.invoicePayload(policy, doc);
+       can never disagree about who gets paid or what the reconciled totals are. PAS.invoiceFor
+       returns the copy frozen when the invoice was generated, so a later endorsement or transfer
+       cannot change an invoice that has already been issued. */
+    var inv = PAS.invoiceFor(policy, doc);
 
     var page = ui.h("div", {});
     page.appendChild(ui.backLink("Back to policy", function () { location.href = "policy-detail.html?policy=" + encodeURIComponent(policy.id) + "&tab=documents"; }));
@@ -43,18 +45,22 @@
     page.appendChild(ui.kpiRow([
       { label: "Invoice date", value: PAS.fmtDate(doc.generatedAt) },
       { label: "Due date", value: PAS.fmtDate(inv.dueDate), tip: inv.paymentTerms + " from the invoice date — a stated convention, not billed data this prototype has anywhere else to read." },
-      { label: "Policy term", value: PAS.fmtDate(policy.effectiveDate) + " → " + PAS.fmtDate(policy.expirationDate) },
-      { label: "Total premium", value: money(q.finalPremium), tone: "blue" },
+      { label: "Policy term", value: PAS.fmtDate(inv.policyTerm.effectiveDate) + " → " + PAS.fmtDate(inv.policyTerm.expirationDate) },
+      { label: "Total premium", value: money(inv.totalPremium), tone: "blue" },
       { label: "Status", value: doc.deliveryStatus === "Delivered" ? "Sent to accounts" : "Not yet sent", tone: doc.deliveryStatus === "Delivered" ? "green" : "amber" },
     ]));
+
+    page.appendChild(ui.callout(inv.frozenAt ? "info" : "warn", inv.frozenAt
+      ? "This is the invoice as issued on " + PAS.fmtDate(inv.frozenAt.slice(0, 10)) + ". Later changes to the policy do not alter it."
+      : "This invoice was generated before invoices were stored, so it is recalculated from the policy as it is now and may not match what was originally sent."));
 
     var panelRow = ui.h("div", { class: "mt-13", style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "13px" } });
 
     var billTo = ui.panel({ title: "Bill to" }, []);
     var bb = billTo.querySelector(".panel-body");
-    bb.appendChild(ui.kv({ k: "Named insured", v: policy.holder }));
-    bb.appendChild(ui.kv({ k: "Producer", v: policy.producer || "—" }));
-    bb.appendChild(ui.kv({ k: "State", v: policy.state || "—" }));
+    bb.appendChild(ui.kv({ k: "Named insured", v: inv.namedInsured }));
+    bb.appendChild(ui.kv({ k: "Producer", v: inv.producer || "—" }));
+    bb.appendChild(ui.kv({ k: "State", v: inv.state || "—" }));
     bb.appendChild(ui.kv({ k: "Line of business", v: q.lob || policy.product }));
     panelRow.appendChild(billTo);
 
@@ -80,9 +86,9 @@
       columns: ["Party", "Detail", "Amount"],
       rows: [
         [ui.h("strong", {}, "Gross commission"), Math.round(inv.remittance.commissionRate * 1000) / 10 + "% of premium", money(inv.remittance.grossCommission)],
-        ["Broker — " + (policy.producer || "—"), policy.producer && policy.producer !== "Direct" ? "Retail commission" : "Direct business — no broker to pay", money(inv.remittance.brokerCommission)],
-        ["MGA — " + (policy.mga || "—"), "Facility override", money(inv.remittance.mgaCommission)],
-        ["Carrier — " + (policy.carrier || "—"), "Net of commission", money(inv.remittance.carrierNet)],
+        ["Broker — " + (inv.producer || "—"), inv.producer && inv.producer !== "Direct" ? "Retail commission" : "Direct business — no broker to pay", money(inv.remittance.brokerCommission)],
+        ["MGA — " + (inv.mga || "—"), "Facility override", money(inv.remittance.mgaCommission)],
+        ["Carrier — " + (inv.carrier || "—"), "Net of commission", money(inv.remittance.carrierNet)],
       ],
     }));
     page.appendChild(remit);
@@ -119,7 +125,7 @@
       if (q.tax != null) rows.push(["Tax", q.taxPct != null ? q.taxPct + "%" : "", money(q.tax)]);
       if (q.countyName) rows.push([q.countyName + " county tax", q.countyRate != null ? q.countyRate + "%" : "", money(q.countyTax)]);
     }
-    rows.push([ui.h("strong", {}, "Total premium"), "", ui.h("strong", {}, money(q.finalPremium))]);
+    rows.push([ui.h("strong", {}, "Total premium"), "", ui.h("strong", {}, money(inv.totalPremium))]);
 
     var lineItems = ui.panel({ title: "Line items", pad: 0 }, []);
     lineItems.querySelector(".panel-body").appendChild(ui.dataTable({

@@ -2036,8 +2036,10 @@ var CLAIMS_BY_ID = {
     savePolicies(next);
     return next.find(function (p) { return p.id === id; });
   }
+  /* termNumber records the term the row was written in (policy_transaction.policy_term_id in the
+     Veridex ERD), so the ledger can be split by term without guessing from dates. */
   function pushTxn(p, e) {
-    var entry = Object.assign({ id: uid("TXN"), seq: p.history.length + 1, recordedAt: new Date().toISOString(), status: "Completed", user: "You" }, e);
+    var entry = Object.assign({ id: uid("TXN"), seq: p.history.length + 1, recordedAt: new Date().toISOString(), status: "Completed", user: "You", termNumber: p.termNumber }, e);
     return Object.assign({}, p, { history: p.history.concat([entry]) });
   }
 

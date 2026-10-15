@@ -17,6 +17,9 @@
     "          │        │ transaction_id",
     "          │        ▼",
     "          │  domain_events (outbox)",
+    "          │",
+    "          │  policies ──1:N──► claims ──1:N──► claim_movements (reserve changes, payments)",
+    "          │  policies ──1:N──► invoices (frozen at generation, FK → transactions)",
     "          └──────────────────────────────► [endorsement_details]",
     "                                           [renewal_details]",
     "                                           [cancellation_details]",
@@ -28,6 +31,7 @@
       name: "policies",
       note: "The aggregate identity. Stable for the policy's whole life, independent of term.",
       why: "Renewals must not change this row — that is what policy_terms is for.",
+      erd: "policy (Module 10, p.14)",
       cols: [
         ["policy_id", "PK", "Business key such as POL-2026-00311. Never reused."],
         ["holder_party_id", "FK → parties", "The named insured."],
@@ -42,11 +46,15 @@
       name: "policy_terms",
       note: "One row per term. A renewal inserts a new row rather than mutating the old one.",
       why: "This is what keeps every past term queryable exactly as it was priced.",
-      warn: "The app does not do this yet — decideRenewal overwrites effectiveDate, expirationDate, premium and termNumber on the policy itself, so a prior term's dates are lost and its price survives only as meta.previousPremium on one ledger row.",
+      erd: "policy_term (Module 10, p.14)",
+      good: "Implemented. A renewal closes the old term (status Renewed, its own dates and premium kept) and opens a new one pointing back at it. Terms older than every recorded renewal show no premium, because none was ever recorded.",
       cols: [
-        ["term_id", "PK", ""],
+        ["term_id", "PK", "POL-…-T1, POL-…-T2. Stable across reads."],
         ["policy_id", "FK → policies", ""],
+        ["prior_term_id", "FK → policy_terms, nullable", "The term this one renewed. Null for term 1."],
         ["term_number", "int", "1, 2, 3… increments on renewal."],
+        ["renewal_txn_id", "FK → transactions, nullable", "The Renewal ledger row that opened this term."],
+        ["closed_at", "date, nullable", "When a renewal closed this term."],
         ["effective_date", "date", "Start of this term."],
         ["expiration_date", "date", "End of this term."],
         ["premium", "decimal", "Annual premium for this term specifically."],
@@ -71,9 +79,11 @@
       name: "transactions",
       note: "The append-only ledger. The busiest table in the schema and the one every decision screen writes to.",
       why: "Never updated in place except to move status along. Corrections are new compensating rows.",
+      erd: "policy_transaction (Module 10, p.14)",
       cols: [
         ["transaction_id", "PK", ""],
         ["policy_id", "FK → policies", ""],
+        ["term_number", "int", "The term the row was written in. Rows written before this column existed are placed by their business date."],
         ["seq", "int", "Monotonic per policy. Never reused, never resequenced."],
         ["type", "enum", "Submission / Underwriting / Bind / Issuance / Endorsement / Cancellation / Reinstatement / Renewal / Servicing."],
         ["status", "enum", "Pending → Completed | Rejected | Reversed."],
@@ -90,6 +100,7 @@
     },
     {
       name: "documents",
+      erd: "document / document_version (Module 15, p.19)",
       note: "Versioned artefacts. Metadata only — the bytes live in Blob Storage.",
       why: "Version increments per regeneration of the same document name, so the pack held on any past date is reconstructible.",
       cols: [
@@ -102,8 +113,54 @@
       ],
     },
     {
+      name: "claims",
+      note: "One row per claim, attached to its policy.",
+      why: "The loss date decides which term's cover the claim is checked against.",
+      erd: "claim (Module 11, p.15)",
+      good: "Implemented. Incurred, paid and reserved are derived from claim_movements, never typed over.",
+      cols: [
+        ["claim_id", "PK", "CLM-…-1, CLM-…-2."],
+        ["policy_id", "FK → policies", ""],
+        ["term_number", "int, nullable", "The term in force on the loss date."],
+        ["loss_date / reported_on", "date", "Seed claims only record a report date, which is used as the loss date."],
+        ["type / status", "text / enum", "Open or Closed."],
+        ["incurred / paid / reserved", "decimal (derived)", "paid + reserved = incurred, always."],
+      ],
+    },
+    {
+      name: "claim_movements",
+      note: "Every reserve change and payment on a claim, in order. Rows are only ever added.",
+      why: "Reserves are a ledger of movements, not one overwritten number — that is what lets you say what the reserve was on any date.",
+      erd: "reserve_transaction + claim_payment (Module 11, p.15)",
+      good: "Implemented. A payment cannot exceed the open reserve, and every change needs a reason. Seed claims had only totals, so their movements were rebuilt once and are marked as seed data.",
+      cols: [
+        ["movement_id", "PK", ""],
+        ["claim_id", "FK → claims", ""],
+        ["kind", "enum", "reserve or payment."],
+        ["change / balance_after", "decimal", "Reserve rows: the change and the reserve after it."],
+        ["amount / payee", "decimal / text", "Payment rows."],
+        ["reason / user / date", "text / text / date", "Who did it, when and why."],
+      ],
+    },
+    {
+      name: "invoices",
+      note: "An invoice as issued, stored when it is generated.",
+      why: "An invoice is a record of what was sent. Before this, the invoice page recalculated from the live policy, so a later endorsement or transfer changed an invoice that had already gone out.",
+      erd: "invoice / invoice_line (Module 12, p.16)",
+      good: "Implemented. The issued payload is stored on the document and points at the ledger row that billed it. Invoices generated before this change are labelled as recalculated.",
+      cols: [
+        ["invoice_id", "PK", "INV-…-1."],
+        ["policy_id / term_number", "FK / int", ""],
+        ["transaction_id", "FK → transactions", "The Invoice generated ledger row."],
+        ["payload", "jsonb", "Line items, remittance and parties exactly as issued."],
+        ["frozen_at", "timestamptz", "When it was issued."],
+      ],
+    },
+    {
       name: "domain_events",
       note: "The outbox table backing the transactional-outbox pattern.",
+      erd: "business_event (Module 16, p.20)",
+      warn: "Documented here as the target, not implemented — nothing in the app writes outbox rows yet.",
       why: "Lets the system publish reliably without a distributed transaction across the database and the message broker.",
       cols: [
         ["event_id", "PK", "Consumers key their idempotency check on this."],
@@ -123,20 +180,24 @@
     var policies = PAS.getPolicies();
     var txnCount = policies.reduce(function (t, p) { return t + p.history.length; }, 0);
     var docCount = policies.reduce(function (t, p) { return t + (p.documents || []).length; }, 0);
-    var termCount = policies.reduce(function (t, p) { return t + p.termNumber; }, 0);
+    var termCount = policies.reduce(function (t, p) { return t + (p.terms || []).length; }, 0);
+    var claimCount = policies.reduce(function (t, p) { return t + (p.claims || []).length; }, 0);
+    var moveCount = policies.reduce(function (t, p) { return t + (p.claims || []).reduce(function (s, c) { return s + (c.movements || []).length; }, 0); }, 0);
     var binderCount = policies.filter(function (p) { return p.binder; }).length;
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({
       icon: "database", tone: "blue", title: "Data model",
       sub: "The relational schema behind the policy aggregate",
-      what: "Seven core tables, plus four per-flow detail tables written only by their own desk.",
+      what: "Ten core tables, plus four per-flow detail tables written only by their own desk. Each table names the Veridex One L3 v4.9 table it corresponds to.",
       why: "The shape of this schema is what makes the append-only and bitemporal guarantees possible.",
     }));
 
     page.appendChild(ui.kpiRow([
       { label: "Policies", value: policies.length, tip: "Rows in the seeded book." },
-      { label: "Terms", value: termCount, tone: "blue", tip: "Sum of termNumber across the book — how many policy_terms rows a correct implementation would hold." },
+      { label: "Terms", value: termCount, tone: "blue", tip: "policy_terms rows across the book — one per term, including closed ones." },
+      { label: "Claims", value: claimCount, tone: "red", tip: "Claims across the book." },
+      { label: "Claim movements", value: moveCount, tip: "Reserve changes and payments behind the claim totals." },
       { label: "Ledger rows", value: txnCount, tone: "violet", tip: "Transactions across every policy." },
       { label: "Documents", value: docCount, tip: "Versioned artefacts on file." },
       { label: "Binders", value: binderCount, tone: "amber", tip: "Policies currently in provisional cover." },
@@ -155,6 +216,7 @@
     TABLES.forEach(function (t) {
       var p = ui.panel({ title: t.name, what: t.note, why: t.why, pad: 0 }, []);
       var body = p.querySelector(".panel-body");
+      if (t.erd) body.appendChild(ui.h("div", { class: "faint-note", style: { padding: "9px 13px 0" } }, "Veridex v4.9: " + t.erd));
       body.appendChild(ui.dataTable({
         columns: ["Column", { label: "Type", what: "Storage type and any key relationship." }, "Notes"],
         rows: t.cols.map(function (c) {
@@ -162,6 +224,11 @@
         }),
         wrapCells: true,
       }));
+      if (t.good) {
+        var g = ui.h("div", { class: "mt-13" });
+        g.appendChild(ui.callout("good", t.good));
+        body.appendChild(g);
+      }
       if (t.warn) {
         var w = ui.h("div", { class: "mt-13" });
         w.appendChild(ui.callout("bad", t.warn));
@@ -170,11 +237,36 @@
       page.appendChild(p);
     });
 
+    /* --- what is still different from the Veridex ERD, stated plainly --- */
+    var gapPanel = ui.panel({
+      title: "Still different from the Veridex v4.9 ERD",
+      what: "Gaps this prototype has not closed, and what each one means.",
+      why: "These are simplifications for a screens-and-flows prototype. None of them changes a number the app shows today, but each would need closing before this model could stand in for the real one.",
+      pad: 0,
+    }, []);
+    gapPanel.querySelector(".panel-body").appendChild(ui.dataTable({
+      columns: ["Area", "Prototype today", "Veridex v4.9", "What it means"],
+      rows: [
+        ["Parties", "Holder, producer, carrier and MGA are plain names on the policy.", "party, policy_party (Module 2, p.6; Module 10, p.14)", "The same insured on two policies is two unrelated strings."],
+        ["Policy versions", "One row per term; mid-term changes edit the live term.", "policy_version with effective and recorded dates (Module 10, p.14)", "You can see each term, but not what the policy looked like between two endorsements in the same term."],
+        ["Quote and bind", "One imported quote stored as-is.", "quote, quote_version, bind_request (Module 9, p.13)", "No history of a quote's revisions before bind."],
+        ["Risk", "A flat risk object on the policy.", "risk_version, risk_object, typed extensions (Modules 5–6, p.9–10)", "Vehicles and drivers are not tracked across endorsements."],
+        ["Rating", "Premium is a stored number.", "rating_result, rating_snapshot (Module 8, p.12)", "There is no record of how a premium was calculated."],
+        ["Claims", "Movements per claim; one indemnity reserve.", "claim_exposure, coverage_determination (Module 11, p.15)", "No split by coverage or claimant, and no coverage-decision history."],
+        ["Billing", "Frozen invoices; no payments.", "installment_schedule, payment, payment_allocation (Module 12, p.16)", "No record of what has been paid or is still owed."],
+        ["Commission", "Calculated when shown.", "commission_schedule, commission_transaction (Module 13, p.17)", "No stored commission per payee."],
+        ["Identity and approvals", "No logins; approver is a chosen name.", "tenant_user, approval_request (Modules 1A, 16)", "Approvals record a name, not a verified user."],
+        ["Outbox", "Documented only.", "business_event (Module 16, p.20)", "No events are published."],
+      ],
+      wrapCells: true,
+    }));
+    page.appendChild(gapPanel);
+
     /* --- what the app actually holds in memory, next to the schema above --- */
     var shapePanel = ui.panel({
       title: "The live shape, for comparison",
       what: "One policy from the seeded book, as the browser actually holds it.",
-      why: "The prototype flattens policy, current term and risk factors into a single object. The schema above is the target the API and database would present instead.",
+      why: "The prototype keeps policy, live term and risk factors on one object, with term rows, claims and documents nested under it. The schema above is how the API and database would present the same data.",
     }, []);
     var sample = policies.find(function (p) { return p.binder; }) || policies[0];
     shapePanel.querySelector(".panel-body").appendChild(ui.codeBlock({
@@ -186,6 +278,8 @@
       expirationDate: sample.expirationDate,
       premium: sample.premium,
       termNumber: sample.termNumber,
+      terms: "[" + (sample.terms || []).length + " term rows]",
+      claims: "[" + (sample.claims || []).length + " claims]",
       producer: sample.producer,
       sumInsured: sample.sumInsured,
       risk: sample.risk,

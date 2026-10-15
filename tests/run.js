@@ -1,6 +1,6 @@
 /* node tests/run.js — runs every harness from the project root. No dependencies. */
 var cp = require("child_process"), path = require("path");
-var suites = ["domain-rules", "references", "render"];
+var suites = ["domain-rules", "references", "render", "erd-alignment"];
 var failed = [];
 suites.forEach(function (s) {
   console.log("\n\u2500\u2500 " + s + " " + Array(60 - s.length).join("\u2500"));

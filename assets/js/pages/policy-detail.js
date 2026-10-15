@@ -82,7 +82,7 @@
 
     var sectionFns = {
       cover: coverSection, parties: partiesSection, financial: financialSection, distribution: distributionSection,
-      claims: claimsSection, activity: activitySection, ledger: ledgerSection, terms: termsSection,
+      claims: function (p) { return claimsSection(p, render); }, activity: activitySection, ledger: ledgerSection, terms: termsSection,
       xref: xrefSection,
       documents: function (p) { return documentsSection(p, render); },
     };
@@ -330,17 +330,82 @@
   }
 
   /* ================= claims & risk ================= */
-  function claimsSection(policy) {
+  function claimActionForm(policy, open, rerender) {
+    var wrap = ui.h("div", { class: "mt-18" });
+    wrap.appendChild(ui.tipLabel({ text: "Update a claim", what: "Change an open claim's reserve, pay against it, or close it.", why: "A payment cannot exceed the open reserve — raise the reserve first, as an adjuster would.", className: "label-11 block mb-9" }));
+    var claimSel = ui.h("select", { class: "field-input select-fixed" });
+    open.forEach(function (c) { claimSel.appendChild(ui.h("option", { value: c.id }, c.id + " — " + c.type + " (reserve " + PAS.money(c.reserved) + ")")); });
+    var actionSel = ui.h("select", { class: "field-input select-fixed" });
+    [["reserve", "Set reserve to"], ["payment", "Record payment"], ["close", "Close claim"]].forEach(function (a) {
+      actionSel.appendChild(ui.h("option", { value: a[0] }, a[1]));
+    });
+    var amountInput = ui.h("input", { class: "field-input", type: "number", min: "0", step: "1", placeholder: "Amount" });
+    var payeeInput = ui.h("input", { class: "field-input", placeholder: "Payee (for payments)" });
+    var reasonInput = ui.h("input", { class: "field-input", placeholder: "Reason (required)" });
+    var msg = ui.h("div", { class: "field-hint" });
+    var btn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Apply");
+    btn.addEventListener("click", function () {
+      var action = actionSel.value, id = claimSel.value, reason = reasonInput.value;
+      var res = action === "reserve" ? PAS.setClaimReserve(policy.id, id, amountInput.value, reason)
+        : action === "payment" ? PAS.recordClaimPayment(policy.id, id, amountInput.value, payeeInput.value, reason)
+        : PAS.closeClaim(policy.id, id, reason);
+      if (!res.ok) { msg.textContent = res.error; return; }
+      rerender();
+    });
+    var row = ui.h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
+    row.appendChild(ui.field({ label: "Claim" }, claimSel));
+    row.appendChild(ui.field({ label: "Action" }, actionSel));
+    row.appendChild(ui.field({ label: "Amount" }, amountInput));
+    row.appendChild(ui.field({ label: "Payee" }, payeeInput));
+    row.appendChild(ui.field({ label: "Reason" }, reasonInput));
+    row.appendChild(btn);
+    wrap.appendChild(row);
+    wrap.appendChild(msg);
+    return wrap;
+  }
+
+  /* Claims follow Module 11 of the Veridex ERD: each claim's paid and reserved figures are the
+     result of a movement ledger (reserve changes and payments), never a number typed over the old
+     one. The Term column is the policy term in force on the loss date — the term whose cover the
+     claim is checked against. */
+  function claimsSection(policy, rerender) {
     var claims = policy.claims || [];
     var body = [];
-    body.push(ui.tipLabel({ text: "Claims", what: "Every claim reported against this policy.", className: "label-11 block mb-9" }));
+    body.push(ui.tipLabel({ text: "Claims", what: "Every claim reported against this policy.", why: "Incurred is always paid plus the open reserve; both come from the movement ledger below.", className: "label-11 block mb-9" }));
     body.push(ui.dataTable({
-      columns: ["Type", "Status", "Reported", "Incurred", "Paid", "Reserved"],
+      columns: ["Claim", "Type", "Status", { label: "Loss date", what: "Seed claims only record a report date, so it is used as the loss date." }, { label: "Term", what: "The policy term in force on the loss date." }, "Incurred", "Paid", "Reserved"],
       rows: claims.map(function (c) {
-        return [c.type, ui.pill(c.status === "Open" ? "amber" : "gray", c.status), c.reportedOn, PAS.money(c.incurred), PAS.money(c.paid), PAS.money(c.reserved)];
+        return [ui.h("span", { class: "cell-id" }, c.id), c.type, ui.pill(c.status === "Open" ? "amber" : "gray", c.status), PAS.fmtDate(c.lossDate), c.termNumber ? "Term " + c.termNumber : "Outside recorded terms", PAS.money(c.incurred), PAS.money(c.paid), PAS.money(c.reserved)];
       }),
       emptyText: "No claims on file for this policy.",
     }));
+
+    if (claims.length) {
+      var moves = [];
+      claims.forEach(function (c) {
+        (c.movements || []).forEach(function (m) { moves.push({ c: c, m: m }); });
+      });
+      body.push(ui.tipLabel({ text: "Reserve and payment ledger (" + moves.length + ")", what: "Every reserve change and payment, in the order they happened.", why: "Rows are only ever added. Rows marked as seed data were rebuilt from the claim's totals because the original history was not recorded.", className: "label-11 block mt-18 mb-9" }));
+      function movementLabel(m) { return m.kind === "payment" ? "Payment to " + m.payee : (m.change >= 0 ? "Reserve raised" : "Reserve reduced"); }
+      var ledger = ui.sortableTable({
+        storageKey: "pas.claimLedger.columns.v1",
+        pageSize: 10,
+        rows: moves,
+        columns: [
+          { key: "claim", label: "Claim", locked: true, sortValue: function (x) { return x.c.id; }, cell: function (x) { return ui.h("span", { class: "cell-id" }, x.c.id); } },
+          { key: "date", label: "Date", locked: true, sortValue: function (x) { return x.m.date || ""; }, cell: function (x) { return PAS.fmtDate(x.m.date); } },
+          { key: "movement", label: "Movement", locked: true, sortValue: function (x) { return movementLabel(x.m); }, cell: function (x) { return movementLabel(x.m); } },
+          { key: "amount", label: "Amount", locked: true, sortValue: function (x) { return x.m.kind === "payment" ? x.m.amount : x.m.change; }, cell: function (x) { return PAS.money(x.m.kind === "payment" ? x.m.amount : x.m.change); } },
+          { key: "balance", label: "Reserve after", locked: true, sortValue: function (x) { return x.m.kind === "payment" ? -1 : x.m.balanceAfter; }, cell: function (x) { return x.m.kind === "payment" ? "—" : PAS.money(x.m.balanceAfter); } },
+          { key: "reason", label: "Reason", locked: true, sortValue: function (x) { return x.m.reason || ""; }, cell: function (x) { return x.m.reason; } },
+          { key: "by", label: "By", locked: true, sortValue: function (x) { return x.m.user || ""; }, cell: function (x) { return x.m.seeded ? ui.pill("gray", "Seed data") : x.m.user; } },
+        ],
+      });
+      body.push(ledger.tableWrap);
+
+      var open = claims.filter(function (c) { return c.status === "Open"; });
+      if (open.length) body.push(claimActionForm(policy, open, rerender));
+    }
 
     var risk = policy.risk || {};
     var riskKeys = Object.keys(RISK_LABELS).filter(function (k) { return risk[k] !== undefined && risk[k] !== false; });
@@ -472,7 +537,7 @@
           var downloadBtn = ui.h("button", { class: "btn small" }, [PAS.icon("download", { size: 12 }), document.createTextNode(" Download")]);
           downloadBtn.addEventListener("click", function (e) {
             e.stopPropagation();
-            var payload = PAS.invoicePayload(policy, d);
+            var payload = PAS.invoiceFor(policy, d);
             PAS.api.call("GET", "/api/v1/policies/" + policy.id + "/invoices/" + d.id, {},
               { module: "Servicing", policyId: policy.id, statusCode: 200, label: "Download invoice — " + policy.holder, response: payload })
               .then(function () { PAS.downloadJson((payload.invoiceNumber || d.name) + ".json", payload); });
@@ -517,14 +582,23 @@
   }
 
   /* ================= term history ================= */
+  /* policy_term in the Veridex ERD: one row per term, each pointing at the term it renewed. A term
+     older than every recorded renewal has no premium on file, and says so rather than guessing. */
   function termsSection(policy) {
     var table = ui.dataTable({
-      columns: ["Term", "Effective", "Expiration", "Premium", "Status"],
-      rows: (policy.terms || []).map(function (t) {
-        return [t.termNumber, PAS.fmtDate(t.effectiveDate), PAS.fmtDate(t.expirationDate), PAS.money(t.premium), PAS.statusLabel(t.status || policy.status)];
+      columns: ["Term", "Effective", "Expiration", "Premium", "Status", { label: "Renewed from", what: "The term this one replaced." }, { label: "Transactions", what: "Ledger rows written during this term." }],
+      rows: (policy.terms || []).slice().reverse().map(function (t) {
+        return [
+          ui.h("span", { class: "cell-id" }, t.termId || ("Term " + t.termNumber)),
+          PAS.fmtDate(t.effectiveDate), PAS.fmtDate(t.expirationDate),
+          t.premium == null ? "Not recorded" : PAS.money(t.premium),
+          PAS.statusLabel(t.status || policy.status),
+          t.priorTermId || "—",
+          String(PAS.txnsInTerm(policy, t).length),
+        ];
       }),
     });
-    return section("terms", "Term history", null, table);
+    return section("terms", "Term history", "Newest term first. Earlier terms are closed and never change.", table);
   }
 
   /* ================= as-of view ================= */

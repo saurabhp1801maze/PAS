@@ -233,10 +233,125 @@
   /* =============================================================================
      SECTION B — Policy record & term management
      ============================================================================= */
-  PAS.ensurePolicyStructure = function (p) {
-    if (!p.terms) {
-      p.terms = [{ termNumber: p.termNumber || 1, effectiveDate: p.effectiveDate, expirationDate: p.expirationDate, premium: p.premium, status: p.status, createdAt: p.effectiveDate }];
+  /* ---------- policy_term (Veridex ERD v4.9, Module 10) ----------
+     One row per term, chained by priorTermId, so a renewal adds a term instead of losing the old
+     one. The live term mirrors the policy's current dates, premium and status; earlier terms are
+     closed and never change again.
+     Earlier terms that were never stored (seeded policies already on term 2+, or a renewal done
+     through store.js's own patch path) are rebuilt from the ledger: each completed Renewal row
+     carries meta.previousPremium, the premium of the term it closed. A term older than every
+     renewal on file has no recorded premium, so it shows null rather than a guessed number. */
+  function termIdOf(policyId, n) { return policyId + "-T" + n; }
+  PAS.termIdOf = termIdOf;
+
+  function normalizeTerms(p) {
+    var current = Number(p.termNumber) || 1;
+    var byNumber = {};
+    (p.terms || []).forEach(function (t) { if (t && t.termNumber) byNumber[t.termNumber] = t; });
+    var renewals = (p.history || []).filter(function (h) { return h.type === "Renewal" && h.status === "Completed"; })
+      .sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
+    /* renewals[i] moved term (base + i) into term (base + i + 1). */
+    var base = current - renewals.length;
+    var terms = [];
+    for (var k = 1; k <= current; k++) {
+      var row = Object.assign({}, byNumber[k] || {});
+      var live = k === current;
+      var back = current - k;
+      row.termNumber = k;
+      row.termId = termIdOf(p.id, k);
+      row.priorTermId = k > 1 ? termIdOf(p.id, k - 1) : null;
+      if (live) {
+        row.effectiveDate = p.effectiveDate;
+        row.expirationDate = p.expirationDate;
+        row.premium = p.premium;
+        row.status = p.status;
+      } else {
+        if (!row.effectiveDate) row.effectiveDate = addYears(p.effectiveDate, -back);
+        if (!row.expirationDate) row.expirationDate = addYears(row.effectiveDate, 1);
+        if (row.premium === undefined) {
+          var closer = renewals[k - base];
+          row.premium = closer && closer.meta && typeof closer.meta.previousPremium === "number" ? closer.meta.previousPremium : null;
+        }
+        if (!row.status || row.status === "Active") row.status = "Renewed";
+      }
+      var opener = k > base ? renewals[k - base - 1] : null;
+      if (!row.createdAt) row.createdAt = opener ? (opener.date || String(opener.recordedAt || "").slice(0, 10)) : row.effectiveDate;
+      if (row.renewalTxnId === undefined) row.renewalTxnId = opener ? opener.id : null;
+      terms.push(row);
     }
+    p.terms = terms;
+  }
+
+  /* The term a date falls in. Used to place a claim's loss date on the term that was in force, the
+     way the ERD ties claim.policy_snapshot_id to the policy version in force on the loss date. */
+  PAS.termOnDate = function (p, iso) {
+    if (!iso) return null;
+    return (p.terms || []).find(function (t) {
+      return t.effectiveDate && t.expirationDate && iso >= t.effectiveDate && iso < t.expirationDate;
+    }) || null;
+  };
+
+  /* Ledger rows belonging to a term. Rows written since this change carry termNumber
+     (policy_transaction.policy_term_id in the ERD); older rows are placed by their business date. */
+  PAS.txnsInTerm = function (p, term) {
+    return (p.history || []).filter(function (h) {
+      if (h.termNumber) return h.termNumber === term.termNumber;
+      var d = h.date || String(h.recordedAt || "").slice(0, 10);
+      return d >= term.effectiveDate && d < term.expirationDate;
+    });
+  };
+
+  /* ---------- claims (Veridex ERD v4.9, Module 11) ----------
+     A claim keeps its reserve and payment history as movements (reserve_transaction and
+     claim_payment in the ERD) instead of one overwritten figure. incurred, paid and reserved stay
+     on the claim for every existing reader, but they are now derived from the movements:
+       paid     = sum of payments
+       reserved = reserve balance after the last reserve movement
+       incurred = paid + reserved
+     Seed claims only carry totals, so their movements are reconstructed once: an opening reserve
+     for the full incurred amount on the report date, then one payment that erodes it. Those rows
+     are marked seeded so nobody mistakes them for recorded history. */
+  function claimIdOf(p, i) { return "CLM-" + String(p.id).replace(/^(POL|SUB)-/, "") + "-" + (i + 1); }
+
+  function deriveClaimTotals(c) {
+    var paid = 0, reserved = 0;
+    (c.movements || []).forEach(function (m) {
+      if (m.kind === "payment") paid += m.amount;
+      if (m.kind === "reserve") reserved = m.balanceAfter;
+    });
+    c.paid = paid;
+    c.reserved = reserved;
+    c.incurred = paid + reserved;
+  }
+
+  function seedMovements(c) {
+    var incurred = Number(c.incurred) || 0, paid = Number(c.paid) || 0;
+    var opened = c.reportedOn;
+    var paidOn = addDays(opened, 30) > todayISO() ? todayISO() : addDays(opened, 30);
+    var out = [{ id: c.id + "-M1", kind: "reserve", reserveType: "indemnity", change: incurred, balanceAfter: incurred, date: opened, reason: "Opening reserve", user: "Seed data", seeded: true }];
+    if (paid > 0) {
+      out.push({ id: c.id + "-M2", kind: "payment", costCategory: "indemnity", amount: paid, payee: "Insured", date: paidOn, reason: "Indemnity payment", user: "Seed data", seeded: true });
+      out.push({ id: c.id + "-M3", kind: "reserve", reserveType: "indemnity", change: -paid, balanceAfter: incurred - paid, date: paidOn, reason: "Reserve reduced by payment", user: "Seed data", seeded: true });
+    }
+    return out;
+  }
+
+  function normalizeClaims(p) {
+    p.claims = (p.claims || []).map(function (c, i) {
+      var claim = Object.assign({}, c);
+      if (!claim.id) claim.id = claimIdOf(p, i);
+      if (!claim.lossDate) claim.lossDate = claim.reportedOn;
+      if (!claim.movements) claim.movements = seedMovements(claim);
+      var term = PAS.termOnDate(p, claim.lossDate);
+      claim.termNumber = term ? term.termNumber : null;
+      deriveClaimTotals(claim);
+      return claim;
+    });
+  }
+
+  PAS.ensurePolicyStructure = function (p) {
+    normalizeTerms(p);
+    normalizeClaims(p);
     if (!p.parties) {
       p.parties = {
         namedInsured: p.holder,
@@ -428,19 +543,35 @@
      (schedules, COIs, DNOC notices) already goes through — PAS._docRecord + PAS._pushTxn — rather
      than inventing separate billing plumbing. The line items themselves live on policy.quote and
      are rendered by invoice.html; nothing here recomputes them. */
+  /* The invoice is frozen when it is generated (invoice and invoice_line in the ERD are stored
+     rows, tied to the transaction that billed them). Before this, the invoice page recomputed
+     everything from the live policy on every view, so an endorsement made after the invoice was
+     issued silently changed its premium and commission. doc.payload now holds what was issued;
+     PAS.invoiceFor reads it. */
   PAS.generateInvoice = function (policyId) {
     return PAS._patchPolicy(policyId, function (p) {
       var count = (p.documents || []).filter(function (d) { return d.type === "Invoice"; }).length;
       var invoiceNumber = "INV-" + p.id.replace(/^POL-/, "") + "-" + (count + 1);
-      var doc = PAS._docRecord(invoiceNumber, "Invoice", count + 1, null);
-      doc.invoiceNumber = invoiceNumber;
-      var withDoc = Object.assign({}, p, { documents: (p.documents || []).concat([doc]) });
-      return PAS._pushTxn(withDoc, {
+      var withTxn = PAS._pushTxn(p, {
         date: todayISO(), type: "Servicing", title: "Invoice generated",
         detail: invoiceNumber + " generated for " + money(p.premium) + ".",
         meta: { invoiceNumber: invoiceNumber, category: "Billing & Payments" },
       });
+      var txn = withTxn.history[withTxn.history.length - 1];
+      var doc = PAS._docRecord(invoiceNumber, "Invoice", count + 1, txn.id);
+      doc.invoiceNumber = invoiceNumber;
+      doc.termNumber = p.termNumber;
+      doc.payload = PAS.invoicePayload(p, doc);
+      doc.payload.frozenAt = new Date().toISOString();
+      return Object.assign({}, withTxn, { documents: (p.documents || []).concat([doc]) });
     });
+  };
+
+  /* The invoice as issued. Invoices generated before freezing existed have no stored payload, so
+     they fall back to a live recompute, flagged with frozenAt: null so the page can say so. */
+  PAS.invoiceFor = function (policy, doc) {
+    if (doc && doc.payload && doc.payload.frozenAt) return doc.payload;
+    return Object.assign(PAS.invoicePayload(policy, doc), { frozenAt: null });
   };
 
   /* Simulated hand-off to Accounts — same convention every other "notification" in this app
@@ -828,7 +959,7 @@
   PAS._pushTxn = function (p, e) {
     var entry = Object.assign({
       id: uid("TXN"), seq: p.history.length + 1, recordedAt: new Date().toISOString(),
-      status: e.status || "Completed", user: PAS.getPasAdminIdentity(),
+      status: e.status || "Completed", user: PAS.getPasAdminIdentity(), termNumber: p.termNumber,
     }, e);
     return Object.assign({}, p, { history: p.history.concat([entry]) });
   };
@@ -912,20 +1043,97 @@
     }
   }
 
-  /* Wrap decideRenewal to maintain term history */
+  /* Renewal keeps term history. store.js's decideRenewal moves the policy onto the new term;
+     re-reading through ensurePolicyStructure then closes the old term and opens the new one from
+     the ledger (see normalizeTerms). The re-save persists that, so the closed term keeps its own
+     dates and premium from here on. The audit argument is passed through — the earlier wrapper
+     dropped it, which silently lost the reviewer's comment on every renewal. */
   var _decideRenewal = PAS.decideRenewal;
-  PAS.decideRenewal = function (id, txnId, approve, prem) {
-    var result = _decideRenewal(id, txnId, approve, prem);
-    if (approve) {
+  PAS.decideRenewal = function (id, txnId, approve, prem, audit) {
+    var before = PAS.getPolicy(id);
+    var result = _decideRenewal(id, txnId, approve, prem, audit);
+    if (approve && before) {
       PAS._patchPolicy(id, function (p) {
-        var terms = (p.terms || []).concat([{
-          termNumber: p.termNumber, effectiveDate: p.effectiveDate, expirationDate: p.expirationDate,
-          premium: prem, status: "Active", createdAt: todayISO(),
-        }]);
-        return Object.assign({}, p, { terms: terms, autoRenew: p.autoRenew });
+        var terms = (p.terms || []).map(function (t) {
+          if (t.termNumber !== before.termNumber) return t;
+          return Object.assign({}, t, {
+            effectiveDate: before.effectiveDate, expirationDate: before.expirationDate,
+            premium: before.premium, status: "Renewed", closedAt: todayISO(),
+          });
+        });
+        return Object.assign({}, p, { terms: terms });
       });
     }
     return result;
+  };
+
+  /* ---------- claim reserve and payment movements ----------
+     Each write adds a movement; nothing edits an earlier one. Claims are their own module in the
+     ERD, so these do not add PAS ledger rows — they go to the admin audit log instead. */
+  function patchClaim(policyId, claimId, action, fn) {
+    var err = null;
+    var updated = PAS._patchPolicy(policyId, function (p) {
+      var claims = (p.claims || []).map(function (c) {
+        if (c.id !== claimId) return c;
+        var res = fn(Object.assign({}, c, { movements: (c.movements || []).slice() }));
+        if (typeof res === "string") { err = res; return c; }
+        deriveClaimTotals(res);
+        return res;
+      });
+      return Object.assign({}, p, { claims: claims });
+    });
+    if (err) return { ok: false, error: err };
+    PAS.appendAuditLog({ action: action, policyId: policyId, detail: claimId });
+    return { ok: true, policy: updated };
+  }
+
+  function nextMovementId(c) { return c.id + "-M" + ((c.movements || []).length + 1); }
+  function lastBalance(c) {
+    var bal = 0;
+    (c.movements || []).forEach(function (m) { if (m.kind === "reserve") bal = m.balanceAfter; });
+    return bal;
+  }
+
+  PAS.setClaimReserve = function (policyId, claimId, newBalance, reason) {
+    var amount = Number(newBalance);
+    return patchClaim(policyId, claimId, "claim.reserve", function (c) {
+      if (c.status !== "Open") return "Only an open claim's reserve can change.";
+      if (!(amount >= 0)) return "Enter a reserve of zero or more.";
+      if (!String(reason || "").trim()) return "Give a reason for the reserve change.";
+      var change = amount - lastBalance(c);
+      if (change === 0) return "That is already the reserve.";
+      c.movements.push({ id: nextMovementId(c), kind: "reserve", reserveType: "indemnity", change: change, balanceAfter: amount, date: todayISO(), reason: String(reason).trim(), user: PAS.actorName() });
+      return c;
+    });
+  };
+
+  PAS.recordClaimPayment = function (policyId, claimId, amount, payee, reason) {
+    var amt = Number(amount);
+    return patchClaim(policyId, claimId, "claim.payment", function (c) {
+      if (c.status !== "Open") return "Payments can only be made on an open claim.";
+      if (!(amt > 0)) return "Enter a payment amount above zero.";
+      var bal = lastBalance(c);
+      if (amt > bal) return "Payment is more than the reserve of " + money(bal) + ". Raise the reserve first.";
+      if (!String(reason || "").trim()) return "Give a reason for the payment.";
+      var who = PAS.actorName();
+      c.movements.push({ id: nextMovementId(c), kind: "payment", costCategory: "indemnity", amount: amt, payee: String(payee || "Insured").trim() || "Insured", date: todayISO(), reason: String(reason).trim(), user: who });
+      c.movements.push({ id: nextMovementId(c), kind: "reserve", reserveType: "indemnity", change: -amt, balanceAfter: bal - amt, date: todayISO(), reason: "Reserve reduced by payment", user: who });
+      return c;
+    });
+  };
+
+  PAS.closeClaim = function (policyId, claimId, reason) {
+    return patchClaim(policyId, claimId, "claim.close", function (c) {
+      if (c.status !== "Open") return "This claim is already closed.";
+      if (!String(reason || "").trim()) return "Give a reason for closing the claim.";
+      var bal = lastBalance(c);
+      if (bal !== 0) {
+        c.movements.push({ id: nextMovementId(c), kind: "reserve", reserveType: "indemnity", change: -bal, balanceAfter: 0, date: todayISO(), reason: "Reserve released on closing: " + String(reason).trim(), user: PAS.actorName() });
+      }
+      c.status = "Closed";
+      c.closedOn = todayISO();
+      return c;
+    });
   };
 
   /* Full reversal — unwind policy status when reversing issuance/cancellation */

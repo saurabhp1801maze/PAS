@@ -2030,9 +2030,16 @@ var CLAIMS_BY_ID = {
   function savePolicies(list) {
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
   }
+  /* Every save runs through PAS.onPolicyWrite when it is defined (pas-erd.js), which records the
+     ERD's policy_version, status-history and field-change rows from the before/after pair. */
   function patch(id, fn) {
     var list = loadPolicies();
-    var next = list.map(function (p) { return p.id === id ? fn(p) : p; });
+    var next = list.map(function (p) {
+      if (p.id !== id) return p;
+      var before = JSON.parse(JSON.stringify(p));
+      var after = fn(p);
+      return PAS.onPolicyWrite ? PAS.onPolicyWrite(before, after) : after;
+    });
     savePolicies(next);
     return next.find(function (p) { return p.id === id; });
   }
@@ -2461,7 +2468,7 @@ var CLAIMS_BY_ID = {
       var o = p.history.find(function (h) { return h.id === tid; });
       if (!o) return p;
       var newHistory = p.history.map(function (h) { return h.id === tid ? Object.assign({}, h, { status: "Reversed" }) : h; });
-      newHistory = newHistory.concat([{ id: uid("TXN"), seq: p.history.length + 1, date: todayISO(), recordedAt: new Date().toISOString(), status: "Completed", user: "You", type: o.type, title: "Reversal of " + o.title, detail: "Compensating reversal of transaction #" + o.seq + ". The original row is retained unchanged.", meta: Object.assign({}, o.meta, { reversal: true }) }]);
+      newHistory = newHistory.concat([{ id: uid("TXN"), seq: p.history.length + 1, date: todayISO(), recordedAt: new Date().toISOString(), status: "Completed", user: "You", termNumber: p.termNumber, reversesTransactionId: o.id, type: o.type, title: "Reversal of " + o.title, detail: "Compensating reversal of transaction #" + o.seq + ". The original row is retained unchanged.", meta: Object.assign({}, o.meta, { reversal: true }) }]);
       return Object.assign({}, p, { history: newHistory });
     });
   };

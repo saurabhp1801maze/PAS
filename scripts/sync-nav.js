@@ -15,7 +15,7 @@ var stub = {
 };
 stub.window = stub;
 vm.createContext(stub);
-["assets/js/icons.js", "data/policies.js", "assets/js/store.js", "assets/js/pas-extensions.js", "assets/js/i18n.js"].forEach(function (f) {
+["assets/js/icons.js", "data/policies.js", "assets/js/store.js", "assets/js/pas-extensions.js", "assets/js/pas-erd.js", "assets/js/i18n.js"].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), stub, { filename: f });
 });
 var PAS = stub.PAS;

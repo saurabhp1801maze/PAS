@@ -189,7 +189,7 @@
     page.appendChild(ui.pageHeader({
       icon: "database", tone: "blue", title: "Data model",
       sub: "The relational schema behind the policy aggregate",
-      what: "Ten core tables, plus four per-flow detail tables written only by their own desk. Each table names the Veridex One L3 v4.9 table it corresponds to.",
+      what: "Ten core tables, plus four per-flow detail tables written only by their own desk. Each table names the Veridex One L3 v4.9 table it corresponds to, and the panel further down lists all 28 PAS tables in that ERD.",
       why: "The shape of this schema is what makes the append-only and bitemporal guarantees possible.",
     }));
 
@@ -247,9 +247,9 @@
     gapPanel.querySelector(".panel-body").appendChild(ui.dataTable({
       columns: ["Area", "Prototype today", "Veridex v4.9", "What it means"],
       rows: [
-        ["Parties", "Holder, producer, carrier and MGA are plain names on the policy.", "party, policy_party (Module 2, p.6; Module 10, p.14)", "The same insured on two policies is two unrelated strings."],
-        ["Policy versions", "One row per term; mid-term changes edit the live term.", "policy_version with effective and recorded dates (Module 10, p.14)", "You can see each term, but not what the policy looked like between two endorsements in the same term."],
-        ["Quote and bind", "One imported quote stored as-is.", "quote, quote_version, bind_request (Module 9, p.13)", "No history of a quote's revisions before bind."],
+        ["Party details", "Parties have stable ids (one per name across the book) but no addresses, tax ids or contacts.", "party, party_identifier, party_address (Module 2, p.6)", "policy_party.mailing_address_id is always empty, and two different companies with the same name would share one id."],
+        ["Quote revisions", "Each quote has one version.", "quote_version (Module 9, p.13)", "No history of a quote being revised before it was bound."],
+        ["Premium audit exposures", "Audit transactions give deposit and final premium.", "policy_audit_exposure (Module 10, p.14)", "No reported versus audited payroll or sales lines — no product in this book is rated on them."],
         ["Risk", "A flat risk object on the policy.", "risk_version, risk_object, typed extensions (Modules 5–6, p.9–10)", "Vehicles and drivers are not tracked across endorsements."],
         ["Rating", "Premium is a stored number.", "rating_result, rating_snapshot (Module 8, p.12)", "There is no record of how a premium was calculated."],
         ["Claims", "Movements per claim; one indemnity reserve.", "claim_exposure, coverage_determination (Module 11, p.15)", "No split by coverage or claimant, and no coverage-decision history."],
@@ -261,6 +261,29 @@
       wrapCells: true,
     }));
     page.appendChild(gapPanel);
+
+    /* --- every PAS table in the ERD, with rows across the whole book --- */
+    var counts = {}, kinds = {}, modules = {};
+    policies.forEach(function (pol) {
+      PAS.pasRecordTables(pol).forEach(function (t) {
+        counts[t.name] = (counts[t.name] || 0) + t.rows.length;
+        kinds[t.name] = t.kind;
+        modules[t.name] = t.module;
+      });
+    });
+    var pasPanel = ui.panel({
+      title: "PAS tables in the Veridex v4.9 ERD",
+      what: "All 28 tables in the ERD's PAS schema (Modules 9, 10 and 27), with how many rows the book holds in each.",
+      why: "Recorded tables are written when a change is saved. Derived tables are built from data already stored, so they cannot disagree with it. Open any policy's PAS records tab to see its rows.",
+      pad: 0,
+    }, []);
+    pasPanel.querySelector(".panel-body").appendChild(ui.dataTable({
+      columns: ["Table", "ERD module", "Kind", "Rows across the book"],
+      rows: PAS.PAS_ERD_TABLE_NAMES.map(function (n) {
+        return [ui.h("span", { class: "cell-id" }, n), modules[n] || "—", ui.pill(kinds[n] === "Recorded" ? "blue" : "gray", kinds[n] || "—"), String(counts[n] || 0)];
+      }),
+    }));
+    page.appendChild(pasPanel);
 
     /* --- what the app actually holds in memory, next to the schema above --- */
     var shapePanel = ui.panel({

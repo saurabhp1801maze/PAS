@@ -160,7 +160,7 @@ var PAGES = [
   ["customers", "customers"],
 ];
 
-var CORE = ["assets/js/icons.js", "data/policies.js", "assets/js/store.js", "assets/js/pas-extensions.js", "assets/js/i18n.js", "assets/js/api.js", "assets/js/ui.js", "assets/js/charts.js", "assets/js/entity-book.js"];
+var CORE = ["assets/js/icons.js", "data/policies.js", "assets/js/store.js", "assets/js/pas-extensions.js", "assets/js/pas-erd.js", "assets/js/i18n.js", "assets/js/api.js", "assets/js/ui.js", "assets/js/charts.js", "assets/js/entity-book.js"];
 var fails = 0;
 
 PAGES.forEach(function (pair) {
@@ -199,7 +199,7 @@ function renderText(page, query, role) { return renderDom(page, query, role).tex
 console.log("\n  content spot-checks");
 [
   ["domain-model", ["Rewrite (Transfer)", "Transfer desk", "Reissue", "Missing", "Request, then decide", "Warns only", "User & role directory", "No real authentication exists"]],
-  ["data-model", ["policy_terms", "domain_events", "reverses_transaction_id", "prior_term_id", "claim_movements", "Still different from the Veridex v4.9 ERD"]],
+  ["data-model", ["policy_terms", "domain_events", "reverses_transaction_id", "prior_term_id", "claim_movements", "Still different from the Veridex v4.9 ERD", "PAS tables in the Veridex v4.9 ERD", "policy_transaction_status_history", "renewal_decision"]],
   ["api-reference", ["Idempotency-Key", "policyCancelled", "412", "at-least-once"]],
   ["architecture", ["At-least-once", "Camunda 8", "outbox", "Not yet", "Connected reinsurers", "Vikram & Sons", "Composable modules"]],
   ["underwriting", ["Referred on", "Authority", "Score"]],
@@ -1672,6 +1672,7 @@ console.log("\n  category on Escalations & Requests: genuinely persists and surf
   vm.runInContext(fs.readFileSync("data/policies.js", "utf8"), stub);
   vm.runInContext(fs.readFileSync("assets/js/store.js", "utf8"), stub);
   vm.runInContext(fs.readFileSync("assets/js/pas-extensions.js", "utf8"), stub);
+  vm.runInContext(fs.readFileSync("assets/js/pas-erd.js", "utf8"), stub);
   var PAS12 = stub.PAS;
 
   if (!PAS12.ISSUE_CATEGORIES || PAS12.ISSUE_CATEGORIES.length < 3) { fails++; console.log("  FAIL  PAS.ISSUE_CATEGORIES is missing or too short"); }
@@ -1983,6 +1984,7 @@ console.log("\n  pending approvals: Reinstatements KPI shows the real pending-re
   vm.runInContext(fs.readFileSync("data/policies.js", "utf8"), stub);
   vm.runInContext(fs.readFileSync("assets/js/store.js", "utf8"), stub);
   vm.runInContext(fs.readFileSync("assets/js/pas-extensions.js", "utf8"), stub);
+  vm.runInContext(fs.readFileSync("assets/js/pas-erd.js", "utf8"), stub);
   var PA = stub.PAS;
   var pendingA = PA.allTxns(PA.getScopedPolicies()).filter(function (t) { return t.h.status === "Pending" && t.h.type !== "Underwriting"; });
   var expectedReinst = pendingA.filter(function (t) { return t.h.type === "Reinstatement"; }).length;
@@ -2005,6 +2007,7 @@ console.log("\n  documents: search + type filter genuinely narrow the table, and
   vm.runInContext(fs.readFileSync("data/policies.js", "utf8"), stub);
   vm.runInContext(fs.readFileSync("assets/js/store.js", "utf8"), stub);
   vm.runInContext(fs.readFileSync("assets/js/pas-extensions.js", "utf8"), stub);
+  vm.runInContext(fs.readFileSync("assets/js/pas-erd.js", "utf8"), stub);
   /* The rendered page reads through PAS.getPolicies (wrapped by pas-extensions.js to run
      ensurePolicyStructure, which auto-injects a "Policy document" per policy) rather than the raw
      seed — load pas-extensions.js here too so this expectation is computed the same way. */
@@ -2103,6 +2106,11 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
   ["CLM-2026-0439-1", "Term 2", "Reserve and payment ledger", "Opening reserve", "Seed data", "Update a claim", "Record payment"].forEach(function (needle) {
     if (claimsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Claims tab missing \"" + needle + "\""); }
     else console.log("  PASS  Claims tab shows \"" + needle + "\"");
+  });
+  var recordsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=records");
+  ["PAS records", "What was in force?", "policy_version", "policy_transaction_status_history", "policy_transaction_change", "quote_version", "bind_request", "renewal_case", "Add condition", "Recorded", "Derived"].forEach(function (needle) {
+    if (recordsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  PAS records tab missing \"" + needle + "\""); }
+    else console.log("  PASS  PAS records tab shows \"" + needle + "\"");
   });
   var termsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=terms");
   ["POL-2026-0439-T2", "POL-2026-0439-T1", "Renewed from", "Transactions"].forEach(function (needle) {

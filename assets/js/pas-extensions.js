@@ -224,7 +224,9 @@
       if (status === "Completed") {
         var delta = Number(meta.premiumImpact) || 0;
         updated.premium = updated.premium + delta;
-        updated.meta = Object.assign({}, entry.meta, { coverageAfter: { premium: updated.premium, sumInsured: updated.sumInsured } });
+        /* coverageAfter belongs on the ledger row; it used to be written onto the policy itself. */
+        var last = updated.history[updated.history.length - 1];
+        updated.history = updated.history.slice(0, -1).concat([Object.assign({}, last, { meta: Object.assign({}, last.meta, { coverageAfter: { premium: updated.premium, sumInsured: updated.sumInsured } }) })]);
       }
       return updated;
     });
@@ -294,10 +296,12 @@
   /* Ledger rows belonging to a term. Rows written since this change carry termNumber
      (policy_transaction.policy_term_id in the ERD); older rows are placed by their business date. */
   PAS.txnsInTerm = function (p, term) {
+    var isLive = term.termNumber === (Number(p.termNumber) || 1);
     return (p.history || []).filter(function (h) {
       if (h.termNumber) return h.termNumber === term.termNumber;
       var d = h.date || String(h.recordedAt || "").slice(0, 10);
-      return d >= term.effectiveDate && d < term.expirationDate;
+      /* No later term exists after the live one, so a row dated past its expiry still belongs to it. */
+      return d >= term.effectiveDate && (isLive || d < term.expirationDate);
     });
   };
 
@@ -943,7 +947,10 @@
   PAS._patchPolicy = function (id, fn) {
     var list = PAS.getPolicies().map(function (p) {
       if (p.id !== id) return PAS.ensurePolicyStructure(p);
-      var next = fn(PAS.ensurePolicyStructure(Object.assign({}, p)));
+      var current = PAS.ensurePolicyStructure(Object.assign({}, p));
+      var before = JSON.parse(JSON.stringify(current));
+      var next = fn(current);
+      if (PAS.onPolicyWrite) next = PAS.onPolicyWrite(before, next);
       next.etag = PAS.computeEtag(next);
       PAS.appendAuditLog({ action: "policy.update", policyId: id, detail: "Policy record updated", status: next.status });
       return next;

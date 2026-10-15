@@ -77,6 +77,7 @@
       ["documents", "Documents"],
       ["ledger", "Transaction ledger"],
       ["terms", "Term history"],
+      ["records", "PAS records"],
       ["xref", "Cross-references"]
     );
 
@@ -84,6 +85,7 @@
       cover: coverSection, parties: partiesSection, financial: financialSection, distribution: distributionSection,
       claims: function (p) { return claimsSection(p, render); }, activity: activitySection, ledger: ledgerSection, terms: termsSection,
       xref: xrefSection,
+      records: function (p) { return recordsSection(p, render); },
       documents: function (p) { return documentsSection(p, render); },
     };
     if (fleet) sectionFns.vehicles = function () { return vehiclesSection(fleet); };
@@ -579,6 +581,111 @@
       }),
     });
     return section("ledger", "Transaction ledger", "The raw append-only log the Activity & decisions tab is built from", table);
+  }
+
+  /* ================= PAS records (Veridex v4.9 ERD) =================
+     Every PAS table in the ERD (Modules 9, 10 and 27) for this policy, from PAS.pasRecordTables.
+     Recorded tables are written when a change is saved; derived tables are built from data the
+     record already holds. Also: the two-date version lookup the ERD's policy_version supports,
+     and the post-bind conditions form. */
+  function versionLookup(policy) {
+    var wrap = ui.h("div", { class: "mb-10" });
+    wrap.appendChild(ui.tipLabel({ text: "What was in force?", what: "Finds the policy version covering a date.", why: "Leave 'As known on' empty for the record as it stands now. Set it to an earlier date to see what the system said then, before any later backdated change.", className: "label-11 block mb-9" }));
+    var onInput = ui.h("input", { class: "field-input", type: "date", value: PAS.todayISO() });
+    var knownInput = ui.h("input", { class: "field-input", type: "date" });
+    var out = ui.h("div", { class: "mt-13" });
+    var btn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Look up");
+    function show() {
+      out.innerHTML = "";
+      if (!onInput.value) { out.appendChild(ui.h("div", { class: "field-hint" }, "Choose a cover date.")); return; }
+      var v = PAS.versionAt(policy, onInput.value, knownInput.value || null);
+      if (!v) {
+        out.appendChild(ui.callout("warn", "No policy version covers " + PAS.fmtDate(onInput.value) + (knownInput.value ? " as known on " + PAS.fmtDate(knownInput.value) : "") + "."));
+        return;
+      }
+      var box = ui.h("div", {});
+      box.appendChild(ui.kv({ k: "Version", v: v.policyVersionId, mono: true }));
+      box.appendChild(ui.kv({ k: "Applies", v: PAS.fmtDate(v.effectiveFrom) + " → " + PAS.fmtDate(v.effectiveTo) }));
+      box.appendChild(ui.kv({ k: "Recorded", v: String(v.recordedAt).slice(0, 19).replace("T", " ") + (v.supersededAt ? " (later superseded " + String(v.supersededAt).slice(0, 19).replace("T", " ") + ")" : "") }));
+      box.appendChild(ui.kv({ k: "Named insured", v: v.snapshot.holder }));
+      box.appendChild(ui.kv({ k: "Premium", v: v.snapshot.premium == null ? "Not recorded" : PAS.money(v.snapshot.premium) }));
+      box.appendChild(ui.kv({ k: "Status", v: PAS.statusLabel(v.snapshot.status) }));
+      out.appendChild(box);
+    }
+    btn.addEventListener("click", show);
+    var row = ui.h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
+    row.appendChild(ui.field({ label: "Cover on" }, onInput));
+    row.appendChild(ui.field({ label: "As known on (optional)" }, knownInput));
+    row.appendChild(btn);
+    wrap.appendChild(row);
+    wrap.appendChild(out);
+    return wrap;
+  }
+
+  function conditionForms(policy, rerender) {
+    var wrap = ui.h("div", { class: "mt-13" });
+    var msg = ui.h("div", { class: "field-hint" });
+    function result(res) { if (!res.ok) { msg.textContent = res.error; return; } rerender(); }
+
+    var typeSel = ui.h("select", { class: "field-input select-fixed" });
+    PAS.CONDITION_TYPES.forEach(function (t) { typeSel.appendChild(ui.h("option", { value: t }, t.replace(/_/g, " "))); });
+    var consSel = ui.h("select", { class: "field-input select-fixed" });
+    PAS.CONDITION_CONSEQUENCES.forEach(function (t) { consSel.appendChild(ui.h("option", { value: t }, t.replace(/_/g, " "))); });
+    var textInput = ui.h("input", { class: "field-input", placeholder: "Condition (required)" });
+    var dueInput = ui.h("input", { class: "field-input", type: "date", value: PAS.addDays(PAS.todayISO(), 30) });
+    var addBtn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Add condition");
+    addBtn.addEventListener("click", function () {
+      result(PAS.addPolicyCondition(policy.id, { conditionType: typeSel.value, text: textInput.value, dueDate: dueInput.value, consequence: consSel.value }));
+    });
+    var addRow = ui.h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
+    addRow.appendChild(ui.field({ label: "Type" }, typeSel));
+    addRow.appendChild(ui.field({ label: "Condition" }, textInput));
+    addRow.appendChild(ui.field({ label: "Due" }, dueInput));
+    addRow.appendChild(ui.field({ label: "If not met" }, consSel));
+    addRow.appendChild(addBtn);
+    wrap.appendChild(addRow);
+
+    var open = (policy.conditions || []).filter(function (c) { return c.status === "open"; });
+    if (open.length) {
+      var condSel = ui.h("select", { class: "field-input select-fixed" });
+      open.forEach(function (c) { condSel.appendChild(ui.h("option", { value: c.policyConditionId }, c.policyConditionId + " — " + c.conditionText)); });
+      var actSel = ui.h("select", { class: "field-input select-fixed" });
+      [["satisfy", "Mark satisfied"], ["waive", "Waive"], ["breach", "Mark breached"]].forEach(function (a) { actSel.appendChild(ui.h("option", { value: a[0] }, a[1])); });
+      var noteInput = ui.h("input", { class: "field-input", placeholder: "Evidence or reason (required)" });
+      var actBtn = ui.h("button", { class: "btn", type: "button" }, "Apply");
+      actBtn.addEventListener("click", function () {
+        var fn = actSel.value === "satisfy" ? PAS.satisfyPolicyCondition : actSel.value === "waive" ? PAS.waivePolicyCondition : PAS.breachPolicyCondition;
+        result(fn(policy.id, condSel.value, noteInput.value));
+      });
+      var actRow = ui.h("div", { class: "mt-13", style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
+      actRow.appendChild(ui.field({ label: "Open condition" }, condSel));
+      actRow.appendChild(ui.field({ label: "Action" }, actSel));
+      actRow.appendChild(ui.field({ label: "Evidence or reason" }, noteInput));
+      actRow.appendChild(actBtn);
+      wrap.appendChild(actRow);
+    }
+    wrap.appendChild(msg);
+    return wrap;
+  }
+
+  function recordsSection(policy, rerender) {
+    var body = [];
+    body.push(ui.callout("info", "Every PAS table in the Veridex One L3 v4.9 ERD for this policy. Recorded tables are written when a change is saved. Derived tables are built from data the record already holds, so they cannot disagree with it. Rows marked (rebuilt) were reconstructed from the ledger for history that existed before recording began."));
+    var tables = PAS.pasRecordTables(policy);
+    var pad = ui.h("div", { class: "mt-18" });
+    pad.appendChild(versionLookup(policy));
+    body.push(pad);
+    tables.forEach(function (t) {
+      var head = ui.h("div", { class: "mt-18 mb-9", style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "center" } });
+      head.appendChild(ui.h("span", { class: "cell-id" }, t.name));
+      head.appendChild(ui.pill(t.kind === "Recorded" ? "blue" : "gray", t.kind));
+      head.appendChild(ui.h("span", { class: "field-hint" }, t.module + " · " + t.rows.length + " row" + (t.rows.length === 1 ? "" : "s")));
+      body.push(head);
+      body.push(ui.h("div", { class: "field-hint mb-9" }, t.note));
+      body.push(ui.dataTable({ columns: t.columns, rows: t.rows, emptyText: "No rows for this policy.", wrapCells: true }));
+      if (t.name === "policy_condition" && PAS.isOnPolicyStatus(policy.status)) body.push(conditionForms(policy, rerender));
+    });
+    return section("records", "PAS records", "Veridex v4.9 ERD — Modules 9, 10 and 27", body);
   }
 
   /* ================= term history ================= */

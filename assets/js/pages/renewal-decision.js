@@ -28,7 +28,16 @@
 
     var left = [];
     left.push(ui.requestOrigin(h.meta));
+    /* The ERD's renewal_case: one per expiring term, from offer to the new term. */
+    var rcase = PAS.renewalCaseOf(p, h.id);
+    if (rcase) {
+      left.push(ui.tipLabel({ text: "Renewal case", what: "The ERD's renewal_case for this expiring term.", className: "label-11 block mb-10" }));
+      left.push(ui.kv({ k: "Case", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(rcase.renewalCaseId, PAS.recordsHref(p.id, "renewal_case"), "renewal_case"), ui.pill(rcase.status === "offered" ? "blue" : rcase.status === "accepted" ? "green" : "amber", rcase.status.replace(/_/g, " "))]), what: "Case status: uw_review until a renewal notice goes out, then offered." }));
+      left.push(ui.kv({ k: "Target offer date", v: PAS.fmtDate(rcase.targetOfferDate), what: PAS.RENEWAL_LEAD_DAYS + " days before expiry." }));
+      left.push(ui.kv({ k: "Non-renewal notice due", v: PAS.fmtDate(rcase.nonrenewalNoticeDue), what: "Last day a non-renewal notice can be served on time." }));
+    }
     left.push(ui.tipLabel({ text: "Expiring term", what: "The term now coming to an end.", className: "label-11 block mb-10" }));
+    left.push(ui.kv({ k: "Expiring term", v: ui.erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term"), "policy_term"), what: "expiring_policy_term_id." }));
     left.push(ui.kv({ k: "Current term", v: PAS.fmtDate(p.effectiveDate) + " → " + PAS.fmtDate(p.expirationDate), what: "Term being renewed out of." }));
     left.push(ui.kv({ k: "Days to expiry", v: rc.daysToExpiry + " days", what: "Time remaining." }));
     left.push(ui.kv({ k: "Notice requirement", v: PAS.RENEWAL_LEAD_DAYS + " days", what: "Statutory lead time.", rule: "Serving later than this is a compliance exception, not a scheduling slip." }));
@@ -44,7 +53,8 @@
     right.push(ui.scoreDial(score));
     right.push(ui.tipLabel({ text: "Renewal offer", what: "The new term you are about to create.", why: "A new PolicyTerm on the same policy — number and history carry forward.", className: "label-11 block mb-10" }));
     right.push(ui.kv({ k: "New term", v: PAS.fmtDate(p.expirationDate) + " → " + PAS.fmtDate(PAS.addYears(p.expirationDate, 1)), what: "Dates of the term being created.", why: "Advanced by calendar year, so a term starting in a leap year does not renew a day early." }));
-    right.push(ui.kv({ k: "Becomes term", v: p.termNumber + 1, what: "Incremented on renewal." }));
+    right.push(ui.kv({ k: "Becomes term", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode(String(p.termNumber + 1)), ui.erdRef(PAS.termIdOf(p.id, p.termNumber + 1), null, "renewal_policy_term_id — created on approval, chained to " + PAS.termIdOf(p.id, p.termNumber))]), what: "Incremented on renewal. The new policy_term points back at the expiring one." }));
+    if (rcase) right.push(ui.kv({ k: "Renewal quote", v: ui.erdRef(rcase.renewalQuoteVersionId, PAS.recordsHref(p.id, "quote_version"), "A renewal offer is a quote in the ERD"), what: "The renewal offer, recorded as a quote version." }));
 
     /* Not an editable field: the renewal premium is what the re-underwriting score produced, not
        a figure typed in on this screen — same reasoning as the reinstatement desk's outstanding-

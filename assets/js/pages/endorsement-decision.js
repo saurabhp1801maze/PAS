@@ -68,8 +68,27 @@
     left.push(ui.kv({ k: "Change type", v: h.meta.changeType, what: "What is being altered." }));
     left.push(ui.kv({ k: "Materiality", v: h.meta.materiality, what: "Material changes alter the risk and need sign-off.", rule: "Material endorsements are never auto-applied." }));
     left.push(ui.kv({ k: "Requested", v: PAS.fmtDate(h.date), what: "Business date the change was requested." }));
-    left.push(ui.kv({ k: "Transaction", v: "#" + h.seq, mono: true, what: "Position in the policy ledger." }));
+    left.push(ui.kv({ k: "Transaction", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode("#" + h.seq), ui.erdRef("policy_transaction · endorse", PAS.recordsHref(p.id, "policy_transaction"), "transaction_reason_code " + PAS.erdReasonCodeOf(h))]), what: "Position in the policy ledger, and its ERD record (policy_transaction with a policy_endorsement detail row)." }));
+    var effDate = (h.meta && h.meta.effectiveDate) || h.date;
+    left.push(ui.kv({ k: "Effective", v: PAS.fmtDate(effDate), what: "The date the change applies from — the new policy_version starts here." }));
     left.push(ui.h("div", { class: "mt-13" }, ui.callout("warn", h.detail)));
+    /* Out of sequence: approving splits the version this date falls in and supersedes every later
+       version in the term, re-recording each with this change applied. Show exactly which. */
+    if (h.status === "Pending") {
+      var affected = PAS.versionsAffectedBy(p, effDate);
+      if (affected.length > 1 || (h.meta && h.meta.outOfSequence)) {
+        var vwrap = ui.h("div", { class: "mt-13" });
+        vwrap.appendChild(ui.tipLabel({ text: "Versions this approval supersedes", what: "Current policy versions that end after the effective date.", why: "They are kept as history and re-recorded with this change applied, so the record can still show what was known before.", className: "label-11 block mb-9" }));
+        vwrap.appendChild(ui.dataTable({
+          columns: ["Version", "Applies", "Premium now", "Premium after approval"],
+          rows: affected.map(function (v) {
+            var delta = Number(h.meta && h.meta.premiumImpact) || 0;
+            return [ui.erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version")), PAS.fmtDate(v.effectiveFrom) + " → " + PAS.fmtDate(v.effectiveTo), v.snapshot.premium == null ? "—" : PAS.money(v.snapshot.premium), v.snapshot.premium == null ? "—" : PAS.money(v.snapshot.premium + delta)];
+          }),
+        }));
+        left.push(vwrap);
+      }
+    }
     changeDetailBlocks(h.meta).forEach(function (b) { left.push(b); });
 
     var right = [];

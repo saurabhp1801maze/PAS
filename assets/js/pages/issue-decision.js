@@ -11,12 +11,17 @@
     if (!p) { root.appendChild(ui.h("div", { class: "faint-note" }, "Policy not found.")); return; }
 
     var subs = (p.binder && p.binder.subjectivities) || [];
-    var unmet = subs.filter(function (s) { return !s.met; });
+    /* Only a pre-bind subjectivity that is neither met nor waived blocks issue (quote_condition
+       blocks_bind in the ERD). Post-bind ones are carried onto the policy as conditions. */
+    var unmet = subs.filter(PAS.subjectivityBlocksIssue);
+    var postBind = subs.filter(function (s) { return s.stage === "post_bind" && !s.met && !s.waived; });
+    var bindReq = PAS.bindRequestOf(p);
+    var quote = PAS.quoteOf(p);
     var expired = PAS.daysBetween(PAS.todayISO(), p.binder.expiryDate) < 0;
     var gates = [
       { label: "Status is BOUND", ok: p.status === "Bound", why: "Only a bound risk can be issued." },
       { label: "Binder not expired", ok: !expired, why: "Binder runs to " + p.binder.expiryDate + "." },
-      { label: "All subjectivities satisfied", ok: unmet.length === 0, why: unmet.length ? ("Outstanding: " + unmet.map(function (s) { return s.label; }).join(", ")) : "All conditions cleared." },
+      { label: "Pre-bind subjectivities met or waived", ok: unmet.length === 0, why: unmet.length ? ("Outstanding: " + unmet.map(function (s) { return s.label; }).join(", ")) : (postBind.length ? postBind.length + " post-bind condition" + (postBind.length === 1 ? "" : "s") + " will carry onto the policy." : "All conditions cleared.") },
       { label: "Compliance & sanctions clear", ok: true, why: "Screening returned no hits." },
       { label: "Document template available", ok: true, why: "Schedule and certificate templates resolved for this product." },
     ];
@@ -40,21 +45,55 @@
       left.push(row);
     });
     var subWrap = ui.h("div", { class: "mt-15" });
-    subWrap.appendChild(ui.tipLabel({ text: "Subjectivities", what: "Conditions the insured must satisfy before the contract can be formalised.", why: "Tick to clear — in production each is evidence-backed, not a checkbox.", className: "label-11 block mb-9" }));
+    subWrap.appendChild(ui.tipLabel({ text: "Subjectivities", what: "Conditions on the quote (quote_condition in the ERD). A pre-bind one must be met or waived before issue; a post-bind one is carried onto the policy as a condition.", why: "Tick to clear — in production each is evidence-backed, not a checkbox.", className: "label-11 block mb-9" }));
     subs.forEach(function (s, i) {
-      subWrap.appendChild(ui.checkboxRow({ checked: s.met, label: s.label, onChange: function () { PAS.toggleSubjectivity(p.id, i); render(); } }));
+      var row = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "9px", flexWrap: "wrap" } });
+      row.appendChild(ui.checkboxRow({ checked: s.met, label: s.label, onChange: function () { PAS.toggleSubjectivity(p.id, i); render(); } }));
+      if (s.waived) row.appendChild(ui.pill("gray", "Waived by " + s.waivedBy));
+      else if (!s.met) row.appendChild(ui.pill(s.stage === "post_bind" ? "blue" : "amber", s.stage === "post_bind" ? "Post-bind, due " + PAS.fmtDate(s.dueDate) : "Pre-bind — blocks issue"));
+      subWrap.appendChild(row);
+      if (s.waived && s.waiverReason) subWrap.appendChild(ui.h("div", { class: "field-hint" }, "Waiver reason: " + s.waiverReason));
     });
+    var openSubs = subs.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !x.s.met && !x.s.waived; });
+    if (openSubs.length) {
+      var subSel = ui.h("select", { class: "field-input select-fixed" });
+      openSubs.forEach(function (x) { subSel.appendChild(ui.h("option", { value: String(x.i) }, x.s.label)); });
+      var actSel = ui.h("select", { class: "field-input select-fixed" });
+      [["waive", "Waive"], ["post_bind", "Move to post-bind"], ["pre_bind", "Move back to pre-bind"]].forEach(function (a) { actSel.appendChild(ui.h("option", { value: a[0] }, a[1])); });
+      var reasonInput = ui.h("input", { class: "field-input", placeholder: "Waiver reason (for Waive)" });
+      var dueInput = ui.h("input", { class: "field-input", type: "date", value: PAS.addDays(PAS.todayISO(), 30) });
+      var msg = ui.h("div", { class: "field-hint" });
+      var applyBtn = ui.h("button", { class: "btn", type: "button" }, "Apply");
+      applyBtn.addEventListener("click", function () {
+        var i = Number(subSel.value);
+        var res = actSel.value === "waive" ? PAS.waiveSubjectivity(p.id, i, reasonInput.value) : PAS.setSubjectivityStage(p.id, i, actSel.value, dueInput.value);
+        if (!res.ok) { msg.textContent = res.error; return; }
+        render();
+      });
+      var actRow = ui.h("div", { class: "mt-13", style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
+      actRow.appendChild(ui.field({ label: "Subjectivity" }, subSel));
+      actRow.appendChild(ui.field({ label: "Action" }, actSel));
+      actRow.appendChild(ui.field({ label: "Reason" }, reasonInput));
+      actRow.appendChild(ui.field({ label: "Post-bind due" }, dueInput));
+      actRow.appendChild(applyBtn);
+      subWrap.appendChild(actRow);
+      subWrap.appendChild(msg);
+    }
     left.push(subWrap);
 
     var right = [];
     right.push(ui.tipLabel({ text: "Binder", what: "The provisional cover currently protecting this insured.", className: "label-11 block mb-10" }));
+    if (bindReq) right.push(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [ui.erdRef(bindReq.bindRequestId, PAS.recordsHref(p.id, "bind_request"), "bind_request"), ui.pill(bindReq.authorityCheckResult === "referred" ? "amber" : "green", bindReq.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "The ERD's bind_request and its authority_check_result." }));
+    right.push(ui.kv({ k: "Quote bound", v: ui.erdRef(quote.quoteVersionId, PAS.recordsHref(p.id, "quote_version"), "quote_version " + quote.quoteNo), what: "The quote version this bind is based on." }));
     right.push(ui.kv({ k: "Binder number", v: p.binder.number, mono: true, what: "Reference for provisional cover." }));
     right.push(ui.kv({ k: "Bound on", v: PAS.fmtDate(p.binder.boundOn), what: "Date provisional cover attached." }));
     right.push(ui.kv({ k: "Expires", v: p.binder.expiryDate, what: "Deadline to formalise.", rule: "Past this date the risk must be re-underwritten and re-bound." }));
     right.push(ui.kv({ k: "Days remaining", v: PAS.daysBetween(PAS.todayISO(), p.binder.expiryDate) + " days", what: "Time left on the binder." }));
     var effWrap = ui.h("div", { class: "mt-15" });
     effWrap.appendChild(ui.tipLabel({ text: "What issuing will do", what: "The exact side effects of pressing the button.", why: "Nothing hidden — issue is a compound operation.", className: "label-11 block mb-10" }));
-    [["Policy status → ACTIVE", "stamp"], ["Policy schedule generated & stored", "file-check-2"], ["Certificate of insurance generated", "file-check-2"], ["policyIssued published to Billing, Documents, Reinsurance", "zap"], ["Ledger entry appended", "git-branch"]].forEach(function (pair) {
+    var effects = [["Policy status → ACTIVE", "stamp"], ["First policy version opened (policy_version " + p.id + "-V1)", "layers"], ["Policy schedule generated & stored", "file-check-2"], ["Certificate of insurance generated", "file-check-2"], ["policyIssued published to Billing, Documents, Reinsurance", "zap"], ["Ledger entry appended (policy_transaction · new)", "git-branch"]];
+    if (postBind.length) effects.splice(2, 0, [postBind.length + " post-bind subjectivit" + (postBind.length === 1 ? "y" : "ies") + " carried onto the policy as conditions (policy_condition)", "clipboard-check"]);
+    effects.forEach(function (pair) {
       var row = ui.h("div", { class: "effect-row" });
       row.appendChild(PAS.icon(pair[1], { size: 13 }));
       row.appendChild(ui.h("span", {}, pair[0]));

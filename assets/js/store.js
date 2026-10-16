@@ -2230,9 +2230,14 @@ var CLAIMS_BY_ID = {
   function issueGatesPass(p) {
     if (p.status !== "Bound" || !p.binder) return false;
     if (daysBetween(todayISO(), p.binder.expiryDate) < 0) return false;
-    return ((p.binder.subjectivities || []).filter(function (s) { return !s.met; })).length === 0;
+    return ((p.binder.subjectivities || []).filter(blocksIssue)).length === 0;
   }
   PAS.issueGatesPass = issueGatesPass;
+  /* A binder subjectivity is the ERD's quote_condition. Only a pre-bind one that is neither met
+     nor waived blocks issue (blocks_bind). A post-bind one is carried onto the policy as a
+     policy_condition at issue instead. */
+  function blocksIssue(s) { return !s.met && !s.waived && s.stage !== "post_bind"; }
+  PAS.subjectivityBlocksIssue = blocksIssue;
   /* A policy can clear every issue gate and still not auto-issue — premium above this line
      needs a human to actually look at the file before the contract goes out the door. Same
      $500K line the endorsement desk already uses for mandatory Carrier-level approval, so
@@ -2248,8 +2253,19 @@ var CLAIMS_BY_ID = {
         : "Formal contract issued. Schedule and certificate generated and stored.",
       meta: automated ? { automated: true } : {},
     });
+    var issueTxn = t.history[t.history.length - 1];
+    var carried = ((p.binder && p.binder.subjectivities) || []).map(function (s, i) { return { s: s, i: i }; })
+      .filter(function (x) { return x.s.stage === "post_bind" && !x.s.met && !x.s.waived; });
+    var conditions = (p.conditions || []).slice();
+    carried.forEach(function (x) {
+      var row = PAS.newConditionRow
+        ? PAS.newConditionRow(p, conditions.length + 1, { conditionType: "document_requirement", text: x.s.label, dueDate: x.s.dueDate || addDays(todayISO(), 30), consequence: "cancellation_review", sourceQuoteConditionId: "QTE-" + p.id + "-V1-QC" + (x.i + 1) })
+        : null;
+      if (row) conditions.push(Object.assign(row, { carriedAtIssue: issueTxn.id }));
+    });
     return Object.assign({}, t, {
       status: "Active",
+      conditions: conditions,
       /* A pre-issue Quote/Application (the placeholder backfilled onto every Referred/Bound
          record so nothing shows zero documents) is superseded the moment the real contract
          issues — it doesn't belong on an Active policy's document list alongside the actual
@@ -2291,6 +2307,61 @@ var CLAIMS_BY_ID = {
         }),
       });
     });
+  };
+  /* quote_condition waiver (ERD v3.4): who waived it, when and why. A waived subjectivity no
+     longer blocks issue. */
+  PAS.waiveSubjectivity = function (id, i, reason) {
+    reason = String(reason || "").trim();
+    if (!reason) return { ok: false, error: "Give a reason for the waiver." };
+    var p0 = PAS.getPolicy(id);
+    var s0 = p0 && p0.binder && p0.binder.subjectivities && p0.binder.subjectivities[i];
+    if (!s0) return { ok: false, error: "No such subjectivity." };
+    if (s0.met || s0.waived) return { ok: false, error: "This subjectivity is already " + (s0.met ? "met" : "waived") + "." };
+    var updated = patch(id, function (p) {
+      var who = PAS.actorName();
+      var subs = p.binder.subjectivities.map(function (s, j) { return j === i ? Object.assign({}, s, { waived: true, waivedBy: who, waivedAt: new Date().toISOString(), waiverReason: reason }) : s; });
+      var next = Object.assign({}, p, { binder: Object.assign({}, p.binder, { subjectivities: subs }) });
+      return (issueGatesPass(next) && !PAS.requiresManualIssue(next)) ? doIssue(next, true) : next;
+    });
+    return { ok: true, policy: updated };
+  };
+  /* Move a subjectivity between pre-bind (blocks issue) and post-bind (carried onto the policy as
+     a condition at issue, due on dueDate). */
+  PAS.setSubjectivityStage = function (id, i, stage, dueDate) {
+    if (stage !== "pre_bind" && stage !== "post_bind") return { ok: false, error: "Stage must be pre-bind or post-bind." };
+    if (stage === "post_bind" && !dueDate) return { ok: false, error: "A post-bind condition needs a due date." };
+    var p0 = PAS.getPolicy(id);
+    var s0 = p0 && p0.binder && p0.binder.subjectivities && p0.binder.subjectivities[i];
+    if (!s0) return { ok: false, error: "No such subjectivity." };
+    if (s0.met || s0.waived) return { ok: false, error: "This subjectivity is already " + (s0.met ? "met" : "waived") + "." };
+    var updated = patch(id, function (p) {
+      var subs = p.binder.subjectivities.map(function (s, j) { return j === i ? Object.assign({}, s, { stage: stage, dueDate: stage === "post_bind" ? dueDate : null }) : s; });
+      var next = Object.assign({}, p, { binder: Object.assign({}, p.binder, { subjectivities: subs }) });
+      return (issueGatesPass(next) && !PAS.requiresManualIssue(next)) ? doIssue(next, true) : next;
+    });
+    return { ok: true, policy: updated };
+  };
+  /* A quote revision is a new quote_version (ERD Module 9): the underwriter changes the offered
+     premium before bind, with a reason. Logged on the ledger as an underwriting row. */
+  PAS.reviseQuote = function (id, newPremium, reason) {
+    var amt = Math.round(Number(newPremium));
+    reason = String(reason || "").trim();
+    var p0 = PAS.getPolicy(id);
+    if (!p0) return { ok: false, error: "Policy not found." };
+    if (["Submitted", "Referred"].indexOf(p0.status) === -1) return { ok: false, error: "A quote can only be revised before it is bound." };
+    if (!(amt > 0)) return { ok: false, error: "Enter a premium above zero." };
+    if (amt === p0.premium) return { ok: false, error: "That is already the quoted premium." };
+    if (!reason) return { ok: false, error: "Give a reason for the revision." };
+    var versionNo = p0.history.filter(function (h) { return h.meta && h.meta.quoteRevision; }).length + 2;
+    var updated = patch(id, function (p) {
+      var withTxn = pushTxn(p, {
+        date: todayISO(), type: "Underwriting", title: "Quote revised to version " + versionNo,
+        detail: "Premium " + money(p.premium) + " → " + money(amt) + ". " + reason, user: PAS.actorName(),
+        meta: { quoteRevision: { versionNo: versionNo, previousPremium: p.premium, newPremium: amt, reason: reason } },
+      });
+      return Object.assign({}, withTxn, { premium: amt });
+    });
+    return { ok: true, policy: updated };
   };
   PAS.toggleSubjectivity = function (id, i) {
     return patch(id, function (p) {
@@ -2380,18 +2451,23 @@ var CLAIMS_BY_ID = {
       return approve ? Object.assign({}, p, { history: history, status: "Active" }) : Object.assign({}, p, { history: history });
     });
   };
-  PAS.decideRenewal = function (id, txnId, approve, prem, audit) {
+  /* opts.declinedBy: "insurer" (the insurer non-renews) or "insured" (the insured declines the
+     renewal offer) — two different renewal_decision types in the ERD. */
+  PAS.decideRenewal = function (id, txnId, approve, prem, audit, opts) {
     if (PAS.clearDirty) PAS.clearDirty();
+    var declinedBy = opts && opts.declinedBy === "insured" ? "insured" : "insurer";
     return patch(id, function (p) {
       var history = p.history.map(function (h) {
         if (h.id !== txnId) return h;
-        var detail = approve ? ("Re-underwritten and renewed. Premium " + money(p.premium) + " → " + money(prem) + ".") : ("Declined. " + RENEWAL_LEAD_DAYS + "-day non-renewal notice served.");
+        var detail = approve ? ("Re-underwritten and renewed. Premium " + money(p.premium) + " → " + money(prem) + ".")
+          : declinedBy === "insured" ? "Renewal offer declined by the insured. Cover ends at expiry."
+          : ("Declined. " + RENEWAL_LEAD_DAYS + "-day non-renewal notice served.");
         if (audit && audit.comment) detail += " " + audit.comment;
         return withAudit(h, audit, {
           status: approve ? "Completed" : "Rejected",
-          title: approve ? ("Renewed into term " + (p.termNumber + 1)) : "Renewal declined — non-renewed",
+          title: approve ? ("Renewed into term " + (p.termNumber + 1)) : declinedBy === "insured" ? "Renewal offer declined by insured" : "Renewal declined — non-renewed",
           detail: detail,
-          meta: { previousPremium: p.premium, newPremium: prem },
+          meta: approve ? { previousPremium: p.premium, newPremium: prem } : { previousPremium: p.premium, declinedBy: declinedBy },
         });
       });
       if (approve) {

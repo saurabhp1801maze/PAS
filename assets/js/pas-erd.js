@@ -375,25 +375,31 @@
     return { ok: true, policy: updated };
   }
 
+  /* One policy_condition row. Used here and by store.js when post-bind subjectivities are carried
+     onto the policy at issue, so both produce the same shape. */
+  PAS.newConditionRow = function (p, n, spec) {
+    return {
+      policyConditionId: p.id + "-C" + n, policyTermId: PAS.termIdOf(p.id, p.termNumber),
+      sourceQuoteConditionId: spec.sourceQuoteConditionId || null,
+      conditionType: CONDITION_TYPES.indexOf(spec.conditionType) !== -1 ? spec.conditionType : "other",
+      conditionText: String(spec.text).trim(), dueDate: spec.dueDate,
+      consequence: CONSEQUENCES.indexOf(spec.consequence) !== -1 ? spec.consequence : "none",
+      evidence: null, verifiedBy: null, satisfiedAt: null,
+      waivedBy: null, waivedAt: null, waiverReason: null,
+      status: "open", createdAt: new Date().toISOString(), createdBy: PAS.actorName(),
+    };
+  };
+
   PAS.addPolicyCondition = function (policyId, spec) {
     spec = spec || {};
     var text = String(spec.text || "").trim();
     if (!text) return { ok: false, error: "Describe the condition." };
     if (!spec.dueDate) return { ok: false, error: "Give a due date." };
-    var type = CONDITION_TYPES.indexOf(spec.conditionType) !== -1 ? spec.conditionType : "other";
-    var consequence = CONSEQUENCES.indexOf(spec.consequence) !== -1 ? spec.consequence : "none";
     var p0 = PAS.getPolicy(policyId);
     if (!p0 || !ON_POLICY[p0.status]) return { ok: false, error: "Conditions can only be added to an issued policy." };
     var updated = PAS._patchPolicy(policyId, function (p) {
       var conds = (p.conditions || []).slice();
-      conds.push({
-        policyConditionId: p.id + "-C" + (conds.length + 1), policyTermId: PAS.termIdOf(p.id, p.termNumber),
-        sourceQuoteConditionId: spec.sourceQuoteConditionId || null,
-        conditionType: type, conditionText: text, dueDate: spec.dueDate, consequence: consequence,
-        evidence: null, verifiedBy: null, satisfiedAt: null,
-        waivedBy: null, waivedAt: null, waiverReason: null,
-        status: "open", createdAt: new Date().toISOString(), createdBy: PAS.actorName(),
-      });
+      conds.push(PAS.newConditionRow(p, conds.length + 1, Object.assign({}, spec, { text: text })));
       return Object.assign({}, p, { conditions: conds });
     });
     PAS.appendAuditLog({ action: "condition.add", policyId: policyId, detail: text });
@@ -494,10 +500,15 @@
   };
 
   /* ================= Module 9: quote, bind ================= */
+  function quoteRevisions(p) {
+    return (p.history || []).filter(function (h) { return h.meta && h.meta.quoteRevision; })
+      .sort(function (a, b) { return a.seq - b.seq; });
+  }
   function quoteIds(p) {
     var iqm = p.quote && p.quote.issuedQuoteMeta;
     var quoteNo = (iqm && iqm.quoteNumber) || ("Q-" + String(p.id).replace(/^(POL|SUB)-/, ""));
-    return { quoteId: "QTE-" + p.id, quoteNo: quoteNo, versionId: "QTE-" + p.id + "-V1" };
+    var latest = quoteRevisions(p).length + 1;
+    return { quoteId: "QTE-" + p.id, quoteNo: quoteNo, versionId: "QTE-" + p.id + "-V" + latest, firstVersionId: "QTE-" + p.id + "-V1" };
   }
   function bindRequestId(p) { return (p.binder || ON_POLICY[p.status]) ? "BRQ-" + p.id : null; }
 
@@ -744,12 +755,20 @@
       ["quote_id", "quote_no", "quote_type", "carrier", "renewal_case_id", "status"], quoteRows);
 
     var t1 = (p.terms || [])[0] || { effectiveDate: p.effectiveDate, expirationDate: p.expirationDate };
-    var qvRows = [[ids.versionId, ids.quoteId, 1, t1.effectiveDate, t1.expirationDate, money(p.quote ? num(q.finalPremium) - chargesTotal : firstTermPremium(p)), money(chargesTotal), dash(q.ratingVersion), iqm && iqm.quoteDate ? addDays(iqm.quoteDate, 30) : "—", bindRequestId(p) ? "bound" : "open"]];
+    var revisions = quoteRevisions(p);
+    var openStatus = bindRequestId(p) ? "bound" : (p.status === "Declined" ? "declined" : "open");
+    var v1Premium = revisions.length ? revisions[0].meta.quoteRevision.previousPremium : (p.quote ? num(q.finalPremium) - chargesTotal : firstTermPremium(p));
+    var qvRows = [[ids.firstVersionId, ids.quoteId, 1, t1.effectiveDate, t1.expirationDate, money(v1Premium), money(chargesTotal), dash(q.ratingVersion), iqm && iqm.quoteDate ? addDays(iqm.quoteDate, 30) : "—", revisions.length ? "superseded" : openStatus]];
+    revisions.forEach(function (h, i) {
+      var r = h.meta.quoteRevision;
+      var last = i === revisions.length - 1;
+      qvRows.push(["QTE-" + p.id + "-V" + r.versionNo, ids.quoteId, r.versionNo, t1.effectiveDate, t1.expirationDate, money(r.newPremium), money(chargesTotal), dash(q.ratingVersion), addDays(h.date, 30), last ? openStatus : "superseded"]);
+    });
     renewals.forEach(function (h) {
       var expiring = (p.terms || []).find(function (t) { return t.expirationDate === h.date; });
       qvRows.push(["QTE-" + h.id + "-V1", "QTE-" + h.id, 1, h.date, PAS.addYears(h.date, 1), h.meta && h.meta.newPremium != null ? money(h.meta.newPremium) : (expiring && expiring.premium != null ? money(expiring.premium) + " (expiring)" : "—"), "—", "—", addDays(h.date, -1), h.status === "Completed" ? "bound" : h.status === "Rejected" ? "declined" : "open"]);
     });
-    add("quote_version", "Module 9, p.13", "Derived", "Total premium is shown before charges; total_charges is fees plus taxes. valid_until is 30 days from the quote date where one exists.",
+    add("quote_version", "Module 9, p.13", "Derived", "Every revision of the offer is a new version; the latest is the one bound. Total premium is before charges; total_charges is fees plus taxes. valid_until is 30 days from the quote or revision date.",
       ["quote_version_id", "quote_id", "version_no", "effective_date", "expiration_date", "total_premium", "total_charges", "rating_version", "valid_until", "status"], qvRows);
 
     var lob = q.lob || p.product;
@@ -767,9 +786,12 @@
       charges.map(function (c, i) { return [ids.versionId + "-CHG" + (i + 1), ids.versionId, c.chargeType, c.name, dash(p.state || q.state), c.payableTo, money(c.amount)]; }));
 
     var subjectivities = (p.binder && p.binder.subjectivities) || [];
-    add("quote_condition", "Module 9, p.13", "Derived", "Binder subjectivities: pre-bind conditions that block issue until met.",
-      ["quote_condition_id", "quote_version_id", "condition_type", "condition", "requirement_stage", "blocks_bind", "status"],
-      subjectivities.map(function (s, i) { return [ids.versionId + "-QC" + (i + 1), ids.versionId, "document_requirement", s.label, "pre_bind", "Yes", s.met ? "satisfied" : "open"]; }));
+    add("quote_condition", "Module 9, p.13", "Derived", "Binder subjectivities. A pre-bind one blocks issue until met or waived; a post-bind one is carried onto the policy as a policy_condition at issue.",
+      ["quote_condition_id", "quote_version_id", "condition_type", "condition", "requirement_stage", "blocks_bind", "due_date", "status", "waived_by", "waived_at", "waiver_reason"],
+      subjectivities.map(function (s, i) {
+        var stage = s.stage === "post_bind" ? "post_bind" : "pre_bind";
+        return ["QTE-" + p.id + "-V1-QC" + (i + 1), ids.versionId, "document_requirement", s.label, stage, yes(PAS.subjectivityBlocksIssue(s)), dash(s.dueDate), s.met ? "satisfied" : s.waived ? "waived" : "open", dash(s.waivedBy), s.waivedAt ? String(s.waivedAt).slice(0, 10) : "—", dash(s.waiverReason)];
+      }));
 
     var bindRows = [];
     if (bindRequestId(p)) {
@@ -792,7 +814,8 @@
       var expiringId = expiring ? expiring.termId : PAS.termIdOf(p.id, p.termNumber);
       var renewedId = h.status === "Completed" && expiring ? PAS.termIdOf(p.id, expiring.termNumber + 1) : null;
       var sentNotices = notices.filter(function (n) { return n.seq < h.seq || (h.status === "Pending"); });
-      var status = h.status === "Completed" ? "accepted" : h.status === "Rejected" ? "nonrenewed" : h.status === "Reversed" ? "declined" : (sentNotices.length ? "offered" : "uw_review");
+      var insuredDeclined = h.status === "Rejected" && h.meta && h.meta.declinedBy === "insured";
+      var status = h.status === "Completed" ? "accepted" : insuredDeclined ? "declined" : h.status === "Rejected" ? "nonrenewed" : h.status === "Reversed" ? "declined" : (sentNotices.length ? "offered" : "uw_review");
       var expiry = expiring ? expiring.expirationDate : h.date;
       caseRows.push(["RNC-" + h.id, expiringId, dash(renewedId), addDays(expiry, -PAS.RENEWAL_LEAD_DAYS), addDays(expiry, -PAS.RENEWAL_LEAD_DAYS), dash(h.approvedBy), status]);
       sentNotices.forEach(function (n) {
@@ -800,7 +823,7 @@
       });
       if (h.status === "Completed" || h.status === "Rejected") {
         var dec = (h.meta && h.meta.lastDecision) || {};
-        decisionRows.push(["RND-" + h.id, "RNC-" + h.id, "QTE-" + h.id + "-V1", h.status === "Completed" ? "offer_renewal" : "nonrenew_by_insurer", h.status === "Completed" ? ("Insurer approved; bound into term " + (expiring ? expiring.termNumber + 1 : "—") + (dec.comment ? ". " + dec.comment : "")) : (dec.comment || "Declined"), dash(dec.user || h.approvedBy), String(decidedAt(h)).slice(0, 10), "—"]);
+        decisionRows.push(["RND-" + h.id, "RNC-" + h.id, "QTE-" + h.id + "-V1", h.status === "Completed" ? "offer_renewal" : insuredDeclined ? "insured_declined_offer" : "nonrenew_by_insurer", h.status === "Completed" ? ("Insurer approved; bound into term " + (expiring ? expiring.termNumber + 1 : "—") + (dec.comment ? ". " + dec.comment : "")) : (dec.comment || "Declined"), dash(dec.user || h.approvedBy), String(decidedAt(h)).slice(0, 10), "—"]);
       }
     });
     add("renewal_case", "Module 27, p.31", "Derived", "One case per expiring term that entered renewal. Offer and non-renewal notice dates are " + PAS.RENEWAL_LEAD_DAYS + " days before expiry.",
@@ -809,6 +832,72 @@
       ["renewal_decision_id", "renewal_case_id", "quote_version_id", "decision_type", "reason", "decided_by", "decided_at", "notice"], decisionRows);
 
     return tables;
+  };
+
+  /* ================= shared vocabulary for every screen =================
+     The ERD names and links every desk, ledger and directory uses, so a screen never invents its
+     own word for a PAS record. */
+  PAS.erdTxnTypeOf = erdTxnType;
+  PAS.erdReasonCodeOf = reasonCode;
+  PAS.ERD_TXN_TYPE_LABELS = {
+    "new": "New business", renew: "Renewal", endorse: "Endorsement", cancel: "Cancellation", reinstate: "Reinstatement",
+    audit: "Premium audit", reverse: "Reversal", correct: "Correction", rescind_cancellation: "Rescinded cancellation",
+  };
+  /* Where a ledger row lives in the ERD. Policy transactions are policy_transaction; the rest belong
+     to the submission, underwriting, bind and servicing tables. */
+  PAS.erdTableOfTxn = function (p, h) {
+    if (erdTxnType(p, h)) return "policy_transaction";
+    if (h.type === "Bind") return "bind_request";
+    if (h.type === "Underwriting") return "underwriting_case";
+    if (h.type === "Submission") return "submission";
+    if (h.type === "Renewal") return "renewal_case";
+    if (h.type === "Transfer") return "policy_transaction";
+    return null;
+  };
+  /* The ERD record chip for one ledger row: its table, and for a policy transaction its type. */
+  PAS.erdTxnChip = function (p, h) {
+    var table = PAS.erdTableOfTxn(p, h);
+    if (!table) return null;
+    var type = erdTxnType(p, h);
+    return { label: table + (type ? " · " + type : ""), href: PAS.recordsHref(p.id, table), title: type ? ("transaction_type " + type + ", reason " + reasonCode(h)) : table };
+  };
+  PAS.recordsHref = function (policyId, table) {
+    return "policy-detail.html?policy=" + encodeURIComponent(policyId) + "&tab=records" + (table ? "#pas-" + table : "");
+  };
+  /* The version in force today, or the latest one when today is outside every term. */
+  PAS.currentVersion = function (p) {
+    var v = PAS.versionAt(p, todayISO());
+    if (v) return v;
+    var cur = (p.versions || []).filter(function (x) { return !x.supersededAt; });
+    cur.sort(function (a, b) { return a.effectiveFrom < b.effectiveFrom ? -1 : 1; });
+    return cur[cur.length - 1] || null;
+  };
+  /* The version a transaction opened (current if it still is, else the latest it ever opened). */
+  PAS.versionOfTxn = function (p, txnId) {
+    var mine = (p.versions || []).filter(function (v) { return v.transactionId === txnId; });
+    return mine.filter(function (v) { return !v.supersededAt; }).pop() || mine.pop() || null;
+  };
+  /* Applying a change effective on this date would supersede these current versions: the one it
+     falls inside, and every later one in the same term. Used to warn before an out-of-sequence
+     approval. */
+  PAS.versionsAffectedBy = function (p, effectiveDate) {
+    return (p.versions || []).filter(function (v) {
+      return v.termNumber === p.termNumber && !v.supersededAt && v.effectiveTo > effectiveDate;
+    }).sort(function (a, b) { return a.effectiveFrom < b.effectiveFrom ? -1 : 1; });
+  };
+  PAS.bindRequestOf = function (p) {
+    var row = (PAS.pasRecordTables(p).find(function (t) { return t.name === "bind_request"; }) || { rows: [] }).rows[0];
+    return row ? { bindRequestId: row[0], quoteVersionId: row[1], requestedBy: row[2], requestedAt: row[3], authorityCheckResult: row[5], status: row[6] } : null;
+  };
+  PAS.quoteOf = function (p) {
+    var ids = quoteIds(p);
+    return { quoteId: ids.quoteId, quoteNo: ids.quoteNo, quoteVersionId: ids.versionId };
+  };
+  /* The renewal case for one Renewal ledger row. */
+  PAS.renewalCaseOf = function (p, renewalTxnId) {
+    var t = PAS.pasRecordTables(p).find(function (x) { return x.name === "renewal_case"; });
+    var row = t && t.rows.find(function (r) { return r[0] === "RNC-" + renewalTxnId; });
+    return row ? { renewalCaseId: row[0], expiringTermId: row[1], renewalTermId: row[2] === "—" ? null : row[2], targetOfferDate: row[3], nonrenewalNoticeDue: row[4], status: row[6], renewalQuoteVersionId: "QTE-" + renewalTxnId + "-V1" } : null;
   };
 
   PAS.PAS_ERD_TABLE_NAMES = ["policy", "policy_term", "policy_transaction", "policy_version", "policy_party", "policy_line", "policy_coverage", "policy_charge", "policy_form", "policy_transaction_premium", "earned_premium", "policy_condition", "policy_limit_bucket", "policy_cancellation", "policy_endorsement", "policy_reinstatement", "policy_premium_audit", "policy_transaction_change", "policy_transaction_status_history", "quote", "quote_version", "quote_line", "quote_coverage", "quote_charge", "quote_condition", "bind_request", "renewal_case", "renewal_decision"];

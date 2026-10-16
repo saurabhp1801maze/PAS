@@ -164,25 +164,34 @@
       var worked = [
         ["Policy term", q.totalDays + " days total", "—", PAS.money(p.premium)],
         ["Daily premium rate", "Annual premium ÷ " + q.totalDays + " term days", "÷ " + q.totalDays + "d", PAS.money(dailyRate) + "/day"],
-        ["Earned (insurer on risk)", q.earnedDays + " day(s) × " + PAS.money(dailyRate) + "/day", q.earnedDays + "d", PAS.money(earnedAmount)],
+        ["Earned premium (insurer on risk)", q.earnedDays + " day(s) × " + PAS.money(dailyRate) + "/day", q.earnedDays + "d", PAS.money(earnedAmount)],
         ["Unearned (days returned)", q.remainingDays + " day(s) × " + PAS.money(dailyRate) + "/day", q.remainingDays + "d", PAS.money(unearnedAmount)],
-        ["Refund basis (" + q.type + ")", basisLabel, "—", PAS.money(q.gross)],
+        ["Return premium before penalty (" + q.type + ")", basisLabel, "—", PAS.money(q.gross)],
       ];
       if (q.penalty > 0) {
         worked.push(["Short-rate penalty (" + (q.spec.penaltyPct * 100) + "%)", PAS.money(q.gross) + " basis × " + (q.spec.penaltyPct * 100) + "%", "—", "− " + PAS.money(q.penalty)]);
       }
 
       var right = [];
-      right.push(ui.tipLabel({ text: "Refund calculation — worked, per day", what: "Every step from the daily premium rate to the final refund, computed from term dates and the derived type.", why: "Never hand-keyed — this is the number that goes to Billing, and exactly how it was reached.", className: "label-11 block mb-10" }));
+      right.push(ui.tipLabel({ text: "Refund calculation — worked, per day", what: "Every step from the daily premium rate to the final refund, computed from term dates and the derived type.", why: "Never hand-keyed — this is the number that goes to Billing, and exactly how it was reached. The figures are the ERD's policy_cancellation: earned premium, return premium, short-rate penalty and net refund.", className: "label-11 block mb-10" }));
       right.push(ui.dataTable({
         columns: ["Step", "How it's worked out", "Days", "Amount"],
         rows: worked,
         wrapCells: true,
       }));
       var totalRow = ui.h("div", { class: "refund-total" });
-      totalRow.appendChild(ui.h("span", { class: "refund-total-label" }, "Refund due"));
+      totalRow.appendChild(ui.h("span", { class: "refund-total-label" }, "Net refund"));
       totalRow.appendChild(ui.h("span", { class: "refund-total-value" }, PAS.money(q.refund)));
       right.push(totalRow);
+      /* What approving does to cover: the version in force on the effective date is split there,
+         and a Cancelled version runs from the effective date to the end of the term. */
+      var coverWrap = ui.h("div", { class: "mt-14" });
+      coverWrap.appendChild(ui.tipLabel({ text: "Cover after approval", what: "How the policy versions change.", why: "Cover is recorded per version, so a claim with a loss date before the effective date stays covered.", className: "label-11 block mb-9" }));
+      var splitV = PAS.versionAt(p, effDate) || PAS.currentVersion(p);
+      if (splitV) coverWrap.appendChild(ui.kv({ k: "Covered until", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode(PAS.fmtDate(PAS.addDays(effDate, -1))), ui.erdRef(splitV.policyVersionId, PAS.recordsHref(p.id, "policy_version"), "This version ends on the effective date")]), what: "The version in force on the effective date ends there." }));
+      coverWrap.appendChild(ui.kv({ k: "Not covered from", v: PAS.fmtDate(effDate), what: "A new policy_version with status Cancelled starts on the effective date." }));
+      coverWrap.appendChild(ui.kv({ k: "ERD record", v: ui.erdRef("policy_transaction · cancel", PAS.recordsHref(p.id, "policy_cancellation"), "With a policy_cancellation detail row: type " + q.type + ", initiated by " + initiatedBy), what: "Where this decision is recorded." }));
+      right.push(coverWrap);
       var noticePeriodWrap = ui.h("div", { class: "mt-14" });
       noticePeriodWrap.appendChild(ui.tipLabel({ text: "Notice period", what: "Statutory days that must run before the effective date.", className: "label-11 block mb-9" }));
       noticePeriodWrap.appendChild(ui.kv({ k: "Required", v: q.noticeRequired + " days", what: reason + " requires this much notice." }));

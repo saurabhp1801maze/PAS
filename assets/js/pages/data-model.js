@@ -248,7 +248,6 @@
       columns: ["Area", "Prototype today", "Veridex v4.9", "What it means"],
       rows: [
         ["Party details", "Parties have stable ids (one per name across the book) but no addresses, tax ids or contacts.", "party, party_identifier, party_address (Module 2, p.6)", "policy_party.mailing_address_id is always empty, and two different companies with the same name would share one id."],
-        ["Quote revisions", "Each quote has one version.", "quote_version (Module 9, p.13)", "No history of a quote being revised before it was bound."],
         ["Premium audit exposures", "Audit transactions give deposit and final premium.", "policy_audit_exposure (Module 10, p.14)", "No reported versus audited payroll or sales lines — no product in this book is rated on them."],
         ["Risk", "A flat risk object on the policy.", "risk_version, risk_object, typed extensions (Modules 5–6, p.9–10)", "Vehicles and drivers are not tracked across endorsements."],
         ["Rating", "Premium is a stored number.", "rating_result, rating_snapshot (Module 8, p.12)", "There is no record of how a premium was calculated."],

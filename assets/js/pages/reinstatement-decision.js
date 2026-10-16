@@ -23,6 +23,7 @@
     left.push(ui.requestOrigin(h.meta));
     left.push(ui.tipLabel({ text: "Cancellation on record", what: "What put this policy out of force.", className: "label-11 block mb-10" }));
     left.push(ui.kv({ k: "Cancelled on", v: PAS.fmtDate(e.cancelEv.date), what: "Effective date of cancellation." }));
+    left.push(ui.kv({ k: "Cancellation transaction", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode("#" + e.cancelEv.seq), ui.erdRef(e.cancelEv.id, PAS.recordsHref(p.id, "policy_cancellation"), "policy_transaction · cancel")]), what: "The ERD's policy_reinstatement points at this as cancelled_transaction_id — the cancellation being reversed." }));
     left.push(ui.kv({ k: "Reason", v: (e.cancelEv.meta && e.cancelEv.meta.reason) || "—", what: "Why it was cancelled.", rule: "Fraud permanently bars reinstatement." }));
     left.push(ui.kv({ k: "Type applied", v: (e.cancelEv.meta && e.cancelEv.meta.cancelType) || "—", what: "Which refund basis was used." }));
     left.push(ui.kv({ k: "Initiated by", v: (e.cancelEv.meta && e.cancelEv.meta.initiatedBy) || "—", what: "Who raised the original cancellation." }));
@@ -34,6 +35,7 @@
 
     var right = [];
     right.push(ui.tipLabel({ text: "Reinstatement terms", what: "What restoring cover involves.", className: "label-11 block mb-10" }));
+    right.push(ui.kv({ k: "Lapse", v: e.daysSince > 0 ? (PAS.fmtDate(e.cancelEv.date) + " → " + PAS.fmtDate(PAS.addDays(e.cancelEv.date, e.daysSince))) : "None", what: "lapse_from → lapse_to on the ERD's policy_reinstatement.", why: "Cover is recorded per version: the Cancelled version stays for the lapse, and an Active one starts on reinstatement." }));
     right.push(ui.kv({ k: "Coverage gap", v: e.daysSince + " days", what: "Period with no cover in force.", rule: "The gap must be disclosed to the policyholder in writing." }));
     right.push(ui.kv({ k: "Window remaining", v: Math.max(0, PAS.REINSTATEMENT_WINDOW_DAYS - e.daysSince) + " days", what: "Time left to reinstate." }));
     right.push(ui.kv({ k: "Gap disclosure", v: "Required", what: "Written notice explaining the uninsured period." }));

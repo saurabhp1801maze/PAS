@@ -241,7 +241,7 @@ console.log("\n  cancellation-decision: Type/Reason/Initiated By/Timing + worked
   else console.log("  PASS  earned (" + wq.earnedDays + "d) + unearned (" + wq.remainingDays + "d) days sum exactly to the " + wq.totalDays + "-day policy term");
 
   var dailyRate = wp.premium / wq.totalDays;
-  ["Daily premium rate", "How it's worked out", PW.money(dailyRate) + "/day", "Refund basis (Short-Rate)", "Short-rate penalty (" + (wq.spec.penaltyPct * 100) + "%)"].forEach(function (needle) {
+  ["Daily premium rate", "How it's worked out", PW.money(dailyRate) + "/day", "Return premium before penalty (Short-Rate)", "Short-rate penalty (" + (wq.spec.penaltyPct * 100) + "%)"].forEach(function (needle) {
     if (txt.indexOf(needle) === -1) { fails++; console.log('  FAIL  worked refund table missing "' + needle + '"'); }
   });
   console.log("  PASS  the worked table shows the real daily rate (" + PW.money(dailyRate) + "/day) and names the actual type-specific basis and penalty line, not generic placeholder text");
@@ -1469,7 +1469,7 @@ console.log("\n  cancellation-decision: Override control is open by default (no 
   if (dom.querySelectorAll("button").some(function (b) { return b.textContent === "Override type…"; })) { fails++; console.log("  FAIL  the old click-to-reveal \"Override type…\" toggle is still present — it was exactly what real users missed"); }
   else console.log("  PASS  the old click-to-reveal toggle is gone entirely");
 
-  var refundBefore = dom.textContent.match(/Refund due[^0-9]*(\$[\d,]+)/);
+  var refundBefore = dom.textContent.match(/Net refund[^0-9]*(\$[\d,]+)/);
   setValue(typeSelect, "Short-Rate");
   reasonInput.value = "Clicked through in a real test, not called directly on the data layer.";
   reasonInput.dispatchEvent({ type: "input" });
@@ -1482,7 +1482,7 @@ console.log("\n  cancellation-decision: Override control is open by default (no 
   var afterTxt = dom.textContent;
   if (afterTxt.indexOf("Type (manually overridden)") === -1) { fails++; console.log("  FAIL  clicking \"Apply override\" through real DOM events did not update the page — still shows the derived type, not \"manually overridden\""); }
   else console.log("  PASS  clicking \"Apply override\" through real DOM events (select -> reason -> Apply) genuinely updates the page in place");
-  var refundAfter = afterTxt.match(/Refund due[^0-9]*(\$[\d,]+)/);
+  var refundAfter = afterTxt.match(/Net refund[^0-9]*(\$[\d,]+)/);
   if (!refundBefore || !refundAfter || refundBefore[1] === refundAfter[1]) { fails++; console.log("  FAIL  the refund total shown on screen did not change after the click-driven override (before=" + (refundBefore && refundBefore[1]) + ", after=" + (refundAfter && refundAfter[1]) + ") — looks cosmetic, not a real recalculation"); }
   else console.log("  PASS  the on-screen refund genuinely changed (" + refundBefore[1] + " → " + refundAfter[1] + ") as a real consequence of the click, not just a relabelled pill");
 
@@ -2112,6 +2112,75 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     if (recordsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  PAS records tab missing \"" + needle + "\""); }
     else console.log("  PASS  PAS records tab shows \"" + needle + "\"");
   });
+  /* Every tab, for one policy in each lifecycle state, renders without throwing — and the ledger,
+     parties and header carry their ERD ids. */
+  var probeEnv = buildEnv("policy-detail", "", "Super Admin");
+  vm.createContext(probeEnv);
+  CORE.forEach(function (f) { vm.runInContext(fs.readFileSync(f, "utf8"), probeEnv, { filename: f }); });
+  var book = probeEnv.PAS.getPolicies();
+  var pick = {
+    active: book.find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Endorsement"; }); }),
+    cancelled: book.find(function (p) { return p.status === "Cancelled"; }),
+    bound: book.find(function (p) { return p.status === "Bound" && p.binder; }),
+    submission: book.find(function (p) { return p.status === "Referred"; }),
+    renewed: book.find(function (p) { return p.termNumber > 1; }),
+  };
+  var tabs = ["cover", "parties", "financial", "distribution", "claims", "activity", "documents", "ledger", "terms", "records", "xref"];
+  Object.keys(pick).forEach(function (kind) {
+    var p = pick[kind];
+    if (!p) { fails++; console.log("  FAIL  no " + kind + " policy in the seed to render"); return; }
+    var broken = [];
+    tabs.forEach(function (tab) {
+      try { renderText("policy-detail", "?policy=" + encodeURIComponent(p.id) + "&tab=" + tab); }
+      catch (e) { broken.push(tab + " (" + e.message + ")"); }
+    });
+    if (broken.length) { fails++; console.log("  FAIL  " + kind + " policy " + p.id + " tabs threw: " + broken.join("; ")); }
+    else console.log("  PASS  every policy-detail tab renders for a " + kind + " policy (" + p.id + ")");
+  });
+  var ledgerTxt = renderText("policy-detail", "?policy=" + encodeURIComponent(pick.active.id) + "&tab=ledger");
+  ["ERD record", "policy_transaction · new", pick.active.id + "-T" + pick.active.termNumber, pick.active.id + "-V"].forEach(function (needle) {
+    if (ledgerTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  ledger tab missing \"" + needle + "\""); }
+    else console.log("  PASS  ledger tab shows \"" + needle + "\"");
+  });
+  var partiesTxt2 = renderText("policy-detail", "?policy=" + encodeURIComponent(pick.active.id) + "&tab=parties");
+  if (partiesTxt2.indexOf(probeEnv.PAS.partyIdOf(pick.active.holder)) === -1) { fails++; console.log("  FAIL  parties tab missing the named insured's party_id"); }
+  else console.log("  PASS  parties tab shows the named insured's party_id");
+  var boundParties = renderText("policy-detail", "?policy=" + encodeURIComponent(pick.bound.id) + "&tab=parties");
+  if (boundParties.indexOf("BRQ-" + pick.bound.id) === -1) { fails++; console.log("  FAIL  bound policy's parties tab missing its bind_request id"); }
+  else console.log("  PASS  bound policy's parties tab shows its bind_request and authority result");
+
+  /* ERD terms and links reach every desk, list and directory, not only the PAS records tab. */
+  function pendingOf(type) {
+    var pol = book.find(function (p) { return p.history.some(function (h) { return h.type === type && h.status === "Pending"; }); });
+    return pol ? { p: pol, h: pol.history.find(function (h) { return h.type === type && h.status === "Pending"; }) } : null;
+  }
+  var screens = [
+    ["issue-decision", "?policy=" + encodeURIComponent(pick.bound.id), ["Bind request", "BRQ-" + pick.bound.id, "Quote bound", "Pre-bind subjectivities met or waived", "policy_transaction · new"]],
+    ["underwriting-decision", "?policy=" + encodeURIComponent(pick.submission.id), ["QTE-" + pick.submission.id, "Revise the quote"]],
+    ["workbench", "", ["ERD record", "policy_transaction · new"]],
+    ["approvals", "", ["ERD record", "policy_transaction"]],
+    ["registry", "", ["Policy term", "Version in force", "-T1"]],
+    ["customers", "", ["Party ID", "PTY-"]],
+    ["domain-model", "", ["Veridex v4.9 ERD", "policy_transaction · endorse + policy_endorsement"]],
+  ];
+  var ren = pendingOf("Renewal"), endo = pendingOf("Endorsement"), canc = pendingOf("Cancellation"), rein = pendingOf("Reinstatement"), trf = pendingOf("Transfer");
+  if (ren) screens.push(["renewal-decision", "?policy=" + encodeURIComponent(ren.p.id) + "&txn=" + ren.h.id, ["Renewal case", "RNC-" + ren.h.id, "Expiring term", "Renewal quote"]]);
+  if (endo) screens.push(["endorsement-decision", "?policy=" + encodeURIComponent(endo.p.id) + "&txn=" + endo.h.id, ["policy_transaction · endorse"]]);
+  if (canc) screens.push(["cancellation-decision", "?policy=" + encodeURIComponent(canc.p.id) + "&txn=" + canc.h.id, ["Net refund", "Cover after approval", "policy_transaction · cancel"]]);
+  if (rein) screens.push(["reinstatement-decision", "?policy=" + encodeURIComponent(rein.p.id) + "&txn=" + rein.h.id, ["Cancellation transaction", "Lapse"]]);
+  if (trf) screens.push(["transfer-decision", "?policy=" + encodeURIComponent(trf.p.id) + "&txn=" + trf.h.id, ["policy_transaction · endorse", "PTY-"]]);
+  screens.forEach(function (sc) {
+    var txt;
+    try { txt = renderText(sc[0], sc[1], "Super Admin"); }
+    catch (e) { fails++; console.log("  FAIL  " + sc[0] + " threw: " + e.message); return; }
+    var missing = sc[2].filter(function (n) { return txt.indexOf(n) === -1; });
+    if (missing.length) { fails++; console.log("  FAIL  " + sc[0] + " missing ERD wording: " + missing.join(" | ")); }
+    else console.log("  PASS  " + sc[0] + " shows its ERD records (" + sc[2].length + " checks)");
+  });
+  ["renewal-decision", "endorsement-decision", "cancellation-decision", "reinstatement-decision", "transfer-decision"].forEach(function (pg) {
+    if (!screens.some(function (sc) { return sc[0] === pg; })) console.log("  NOTE  no pending request in the seed to render " + pg);
+  });
+
   var termsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=terms");
   ["POL-2026-0439-T2", "POL-2026-0439-T1", "Renewed from", "Transactions"].forEach(function (needle) {
     if (termsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Term history tab missing \"" + needle + "\""); }

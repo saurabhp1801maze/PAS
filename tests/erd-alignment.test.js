@@ -343,6 +343,90 @@ check("the renewal quote carries the renewed premium", tableOf(rnAfter, "quote_v
 check("the new term gets its own first version", currentVersions(rnAfter, rn.termNumber + 1).length === 1 && currentVersions(rnAfter, rn.termNumber + 1)[0].snapshot.premium === rn.premium + 500);
 check("the closed term's versions are untouched", JSON.stringify(rnAfter.versions.filter(function (v) { return v.termNumber === rn.termNumber; })) === oldTermVersions);
 
+console.log("\n=== subjectivities: waiver, post-bind, carried onto the policy at issue ===");
+var bound = P.getPolicies().find(function (p) {
+  return p.status === "Bound" && p.binder && P.daysBetween(today, p.binder.expiryDate) >= 0 && !P.requiresManualIssue(p) &&
+    p.binder.subjectivities.filter(function (s) { return !s.met; }).length >= 2;
+});
+if (!bound) {
+  /* The seed may have no binder with two open subjectivities; open two on one that is bound. */
+  var anyBound = P.getPolicies().find(function (p) { return p.status === "Bound" && p.binder && P.daysBetween(today, p.binder.expiryDate) >= 0 && !P.requiresManualIssue(p); });
+  P._patchPolicy(anyBound.id, function (p) {
+    return Object.assign({}, p, { binder: Object.assign({}, p.binder, { subjectivities: [{ label: "Signed proposal form", met: false }, { label: "Fleet maintenance records", met: false }] }) });
+  });
+  bound = P.getPolicy(anyBound.id);
+}
+var openIdx = bound.binder.subjectivities.map(function (s, i) { return s.met ? -1 : i; }).filter(function (i) { return i >= 0; });
+check("found a bound policy with two open subjectivities", openIdx.length >= 2, bound.id);
+check("a waiver needs a reason", P.waiveSubjectivity(bound.id, openIdx[0], "").ok === false);
+check("moving to post-bind needs a due date", P.setSubjectivityStage(bound.id, openIdx[1], "post_bind", "").ok === false);
+var w = P.waiveSubjectivity(bound.id, openIdx[0], "Broker confirmed by phone; paper copy to follow");
+var bw = P.getPolicy(bound.id);
+var ws = bw.binder.subjectivities[openIdx[0]];
+check("the waiver records who, when and why", w.ok && ws.waived && !!ws.waivedBy && !!ws.waivedAt && /paper copy/.test(ws.waiverReason));
+check("a waived subjectivity no longer blocks issue", !P.subjectivityBlocksIssue(ws));
+var due = P.addDays(today, 21);
+var others = bw.binder.subjectivities.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !x.s.met && !x.s.waived && x.i !== openIdx[1]; });
+others.forEach(function (x) { P.toggleSubjectivity(bound.id, x.i); });
+var moved = P.setSubjectivityStage(bound.id, openIdx[1], "post_bind", due);
+var issuedNow = P.getPolicy(bound.id);
+check("with nothing pre-bind left open, the policy auto-issues", moved.ok && issuedNow.status === "Active", issuedNow.status);
+var carriedCond = issuedNow.conditions.find(function (c) { return c.sourceQuoteConditionId === "QTE-" + bound.id + "-V1-QC" + (openIdx[1] + 1); });
+check("the post-bind subjectivity is carried onto the policy as a condition", !!carriedCond && carriedCond.status === "open" && carriedCond.dueDate === due);
+check("it names the issue transaction it was carried at", !!carriedCond && issuedNow.history.some(function (h) { return h.id === carriedCond.carriedAtIssue && h.type === "Issuance"; }));
+var qcRows = tableOf(issuedNow, "quote_condition").rows;
+check("quote_condition shows the waiver and the post-bind stage", qcRows.some(function (r) { return r[7] === "waived" && /paper copy/.test(r[10]); }) && qcRows.some(function (r) { return r[4] === "post_bind" && r[5] === "No"; }));
+check("the issued policy has its first version", issuedNow.versions.filter(function (v) { return !v.supersededAt; }).length === 1);
+
+console.log("\n=== quote revisions are quote versions; the latest is what is bound ===");
+var sub = P.getPolicies().find(function (p) { return p.status === "Referred"; });
+var subPrem = sub.premium;
+check("a revision needs a reason", P.reviseQuote(sub.id, subPrem + 1000, "").ok === false);
+check("a revision cannot repeat the current premium", P.reviseQuote(sub.id, subPrem, "same").ok === false);
+check("first revision is accepted", P.reviseQuote(sub.id, subPrem + 1000, "Added cargo exposure").ok === true);
+check("second revision is accepted", P.reviseQuote(sub.id, subPrem + 800, "Broker negotiated a credit").ok === true);
+var revised = P.getPolicy(sub.id);
+check("the quoted premium is the latest revision", revised.premium === subPrem + 800, String(revised.premium));
+var qvs = tableOf(revised, "quote_version").rows;
+check("three quote versions: original and two revisions", qvs.length === 3 && qvs[0][5] === P.money(subPrem) && qvs[1][5] === P.money(subPrem + 1000) && qvs[2][5] === P.money(subPrem + 800));
+check("earlier versions are superseded, the latest is open", qvs[0][9] === "superseded" && qvs[1][9] === "superseded" && qvs[2][9] === "open");
+check("PAS.quoteOf points at the latest version", P.quoteOf(revised).quoteVersionId === "QTE-" + sub.id + "-V3");
+var activeQuote = P.getPolicies().find(function (p) { return p.status === "Active"; });
+check("a bound policy cannot be re-quoted", P.reviseQuote(activeQuote.id, activeQuote.premium + 1, "late change").ok === false);
+
+console.log("\n=== renewal: insured declining the offer is its own decision ===");
+var rn2 = P.getPolicies().find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Renewal" && h.status === "Pending"; }); });
+var rn2Pend = rn2.history.find(function (h) { return h.type === "Renewal" && h.status === "Pending"; });
+P.decideRenewal(rn2.id, rn2Pend.id, false, null, P.makeAudit("Decline", "Insured is moving to another carrier"), { declinedBy: "insured" });
+var rn2After = P.getPolicy(rn2.id);
+var rn2Case = P.renewalCaseOf(rn2After, rn2Pend.id);
+check("the case is declined, not non-renewed", rn2Case && rn2Case.status === "declined", rn2Case && rn2Case.status);
+var rn2Dec = tableOf(rn2After, "renewal_decision").rows.find(function (r) { return r[0] === "RND-" + rn2Pend.id; });
+check("the decision type is insured_declined_offer", rn2Dec && rn2Dec[3] === "insured_declined_offer", rn2Dec && rn2Dec[3]);
+var rn3 = P.getPolicies().find(function (p) { return p.id !== rn2.id && p.status === "Active" && p.history.some(function (h) { return h.type === "Renewal" && h.status === "Pending"; }); });
+var rn3Pend = rn3.history.find(function (h) { return h.type === "Renewal" && h.status === "Pending"; });
+P.decideRenewal(rn3.id, rn3Pend.id, false, null, P.makeAudit("Decline", "Loss ratio too high to renew"));
+var rn3Dec = tableOf(P.getPolicy(rn3.id), "renewal_decision").rows.find(function (r) { return r[0] === "RND-" + rn3Pend.id; });
+check("by default a decline is the insurer non-renewing", rn3Dec && rn3Dec[3] === "nonrenew_by_insurer" && P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).status === "nonrenewed");
+
+console.log("\n=== every screen's shared helpers ===");
+var lp = P.getPolicies().find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Issuance"; }); });
+var issueRow = lp.history.find(function (h) { return h.type === "Issuance"; });
+var chip = P.erdTxnChip(lp, issueRow);
+check("an issuance is policy_transaction · new", chip && chip.label === "policy_transaction · new" && /tab=records#pas-policy_transaction$/.test(chip.href));
+var subRow = lp.history.find(function (h) { return h.type === "Submission"; });
+if (subRow) check("a submission row belongs to submission, not policy_transaction", P.erdTxnChip(lp, subRow).label === "submission");
+var inTerm = P.getPolicies().find(function (p) { return p.status === "Active" && p.effectiveDate <= today && today < p.expirationDate; });
+var cvIn = P.currentVersion(inTerm);
+check("inside the term, the current version is the one in force today", cvIn && cvIn.effectiveFrom <= today && today < cvIn.effectiveTo);
+var outTerm = P.getPolicies().find(function (p) { return P.isOnPolicyStatus(p.status) && p.expirationDate <= today; });
+if (outTerm) {
+  var cvOut = P.currentVersion(outTerm);
+  var latest = outTerm.versions.filter(function (v) { return !v.supersededAt; }).sort(function (a, b) { return a.effectiveFrom < b.effectiveFrom ? -1 : 1; }).pop();
+  check("after the term ends, the current version is the latest one", cvOut && cvOut.policyVersionId === latest.policyVersionId);
+}
+check("versionOfTxn finds the version an issuance opened", P.versionOfTxn(lp, issueRow.id) !== null || lp.termNumber > 1);
+
 console.log("\n=== every PAS table in the ERD is produced ===");
 var names = P.pasRecordTables(impP).map(function (t) { return t.name; });
 var missing = P.PAS_ERD_TABLE_NAMES.filter(function (n) { return names.indexOf(n) === -1; });

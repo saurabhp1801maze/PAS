@@ -948,11 +948,31 @@
     return card;
   }
 
+  /* ERD reference chip — the Veridex v4.9 id of a PAS record, linking to its row on the policy's
+     PAS records tab when an href is given. */
+  function erdRef(label, href, title) {
+    var attrs = { class: "erd-ref", title: title || "" };
+    if (href) { attrs.href = href; return h("a", attrs, label); }
+    return h("span", attrs, label);
+  }
+  /* The ERD ids every record screen shows under its name: the live policy_term and the
+     policy_version in force today, plus the named insured's party. */
+  function erdRefRow(p) {
+    var row = h("div", { class: "erd-ref-row" });
+    if (!PAS.termIdOf) return row;
+    row.appendChild(erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term"), "policy_term — the live term"));
+    var v = PAS.currentVersion && PAS.currentVersion(p);
+    if (v) row.appendChild(erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version"), "policy_version in force today"));
+    if (PAS.partyIdOf && p.holder) row.appendChild(erdRef(PAS.partyIdOf(p.holder), PAS.recordsHref(p.id, "policy_party"), "party — the named insured"));
+    return row;
+  }
+
   /* ================= decision-screen scaffolding ================= */
   function recordHead(p, right) {
     var wrap = h("div", { class: "record-head" });
     var left = h("div", {});
     left.appendChild(h("div", { class: "record-head-id" }, p.id + " · term " + p.termNumber));
+    left.appendChild(erdRefRow(p));
     /* §30: decision/detail pages render through recordHead() instead of pageHeader() (see the
        record name above the KPI strip) — same one-<h1>-per-page fix as pageHeader(), for the
        same reason: nothing was a heading here at all before. */
@@ -1527,7 +1547,7 @@
     cellOpen: cellOpen, cellId: cellId, cellName: cellName, methodBadge: methodBadge, statusCodeBadge: statusCodeBadge,
     codeBlock: codeBlock, dataTable: dataTable, sortableTable: sortableTable, deskList: deskList, kpiRow: kpiRow, kpiSection: kpiSection, actionBar: actionBar,
     backLink: backLink, kv: kv, panel: panel, accordion: accordion, accordionSection: accordionSection, pageHeader: pageHeader, field: field, checkboxRow: checkboxRow, multiSelect: multiSelect,
-    callout: callout, hbar: hbar, donut: donut, stackBar: stackBar, workCard: workCard, recordHead: recordHead,
+    callout: callout, hbar: hbar, donut: donut, stackBar: stackBar, workCard: workCard, recordHead: recordHead, erdRef: erdRef, erdRefRow: erdRefRow,
     decisionLayout: decisionLayout, confirmDecision: confirmDecision, confirmable: confirmable, decisionTrail: decisionTrail, decisionTrailSide: decisionTrailSide, flashThenGo: flashThenGo, scoreDial: scoreDial, requestOrigin: requestOrigin, logRequestForm: logRequestForm,
     renderToast: renderToast, notifRow: notifRow, lifecycleStage: lifecycleStage,
     apiLifecycle: apiLifecycle, screen: screen, TONE_HEX: TONE_HEX, periodToggle: periodToggle,

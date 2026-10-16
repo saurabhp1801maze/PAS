@@ -270,6 +270,7 @@
 
       var columns = [
         { key: "name", label: ui_capitalize(opts.singularLower), locked: true, sortValue: function (r) { return r.name.toLowerCase(); }, cell: function (r) { return ui.cellName(r.name); } },
+        { key: "partyId", label: "Party ID", what: "The ERD's party_id — the same id on every policy this name appears on.", sortValue: function (r) { return PAS.partyIdOf(r.name); }, cell: function (r) { return ui.erdRef(PAS.partyIdOf(r.name), null, "party_id"); } },
       ];
       if (opts.typeMap) columns.push({ key: "type", label: "Type", sortValue: function (r) { return r.type; }, cell: function (r) { return r.type ? ui.pill(r.type === "Individual" ? "blue" : r.type === "Direct" ? "gray" : "indigo", r.type) : "—"; } });
       columns.push(
@@ -294,7 +295,7 @@
         { key: "pending", label: "Pending requests", what: "Open cancellation, renewal, endorsement or reinstatement requests across this " + opts.singularLower + "'s policies.", sortValue: function (r) { return r.pending; }, cell: function (r) { return r.pending ? ui.pill("amber", String(r.pending)) : "—"; } },
         { key: "states", label: "States", what: "Distinct states this " + opts.singularLower + " has business in.", sortValue: function (r) { return r.states; }, cell: function (r) { return String(r.states); } }
       );
-      var listDefaultVisible = (opts.typeMap ? ["type"] : []).concat(["total", "active", "premium", "pending"])
+      var listDefaultVisible = ["partyId"].concat(opts.typeMap ? ["type"] : []).concat(["total", "active", "premium", "pending"])
         .concat(opts.showFinancials ? ["lossRatio", "claimsIncurred"] : [])
         .concat(opts.showCommission ? ["commissionPaid"] : [])
         .concat(opts.showCession ? ["netPremiumCeded", "underwritingResult", "claimsLoad"] : []);
@@ -446,6 +447,15 @@
         sub: (type ? type + " · " : "") + mine.length + " polic" + (mine.length === 1 ? "y" : "ies"),
         what: "Every policy placed through this " + opts.singularLower + ".", why: opts.why,
       }));
+      /* The ERD's party: one row per real name across the whole book, with every role it plays. */
+      var partyRow = PAS.partyRegistry ? PAS.partyRegistry().find(function (r) { return r.partyId === PAS.partyIdOf(name); }) : null;
+      if (partyRow) {
+        var refs = ui.h("div", { class: "erd-ref-row mb-10" });
+        refs.appendChild(ui.erdRef(partyRow.partyId, null, "party_id — the same id on every policy this party appears on"));
+        partyRow.roles.forEach(function (r) { refs.appendChild(ui.pill("gray", r.replace(/_/g, " "))); });
+        refs.appendChild(ui.h("span", { class: "field-hint" }, "on " + partyRow.policyIds.length + " polic" + (partyRow.policyIds.length === 1 ? "y" : "ies") + " in the book"));
+        page.appendChild(refs);
+      }
 
       var relationCols = RELATIONS.filter(function (r) { return r.field !== opts.fieldName; });
       var q = "", sf = "All", pf = "All", stf = "All";

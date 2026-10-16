@@ -88,10 +88,11 @@
       var start = pendingPageIndex * pendingPageSize;
       var pageRows = rows.slice(start, start + pendingPageSize);
       pendingWrap.appendChild(ui.dataTable({
-        columns: ["Policy", "Type", "Effective", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours remaining before it breaches that commitment (demo clock, not the real calendar)." }, "Detail", ""],
+        columns: ["Policy", "Type", { label: "ERD record", what: "What this advanced type becomes in the Veridex v4.9 ERD once approved.", why: "Reissue is a correct, Rescind a rescind_cancellation or reverse, Audit an audit, Lapse and Rewrite a cancel, Split and Merge an endorse." }, "Effective", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours remaining before it breaches that commitment (demo clock, not the real calendar)." }, "Detail", ""],
         rows: pageRows.map(function (t) {
           var sla = PAS.getTxnSla(t.h);
-          return [ui.cellId(t.p.id), ui.modulePill(t.h.type), PAS.fmtDate(t.h.date),
+          var chip = PAS.erdTxnChip(t.p, t.h);
+          return [ui.cellId(t.p.id), ui.modulePill(t.h.type), chip ? ui.erdRef(chip.label, chip.href, chip.title) : "—", PAS.fmtDate(t.h.date),
             ui.pill(sla.breached ? "red" : "green", sla.remainingHours + "h"),
             ui.h("span", { style: { fontSize: "12px", color: "var(--color-ink-secondary)" } }, t.h.title),
             ui.cellOpen("Review")];

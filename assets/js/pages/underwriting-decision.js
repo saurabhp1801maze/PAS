@@ -22,6 +22,30 @@
     left.push(ui.tipLabel({ text: "Submission", what: "What was received from the producer.", className: "label-11 block mb-10" }));
     left.push(ui.kv({ k: "Sum insured", v: p.sumInsured, what: "Total limit of indemnity requested." }));
     left.push(ui.kv({ k: "Annual premium", v: PAS.money(p.premium), what: "Indicative premium from rating.", why: "Final premium is confirmed at bind." }));
+    /* The submission's offer is the ERD's quote; every revision below is a new quote_version, and
+       the latest one is what gets bound. */
+    var quote = PAS.quoteOf(p);
+    left.push(ui.kv({ k: "Quote", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [ui.erdRef(quote.quoteId, PAS.recordsHref(p.id, "quote"), "quote " + quote.quoteNo), ui.erdRef(quote.quoteVersionId, PAS.recordsHref(p.id, "quote_version"), "quote_version — the current offer")]), what: "The quote and its current version.", why: "Each revision of the offered premium is a new quote version; earlier ones are kept." }));
+    if (["Submitted", "Referred"].indexOf(p.status) !== -1) {
+      var revWrap = ui.h("div", { class: "mt-13" });
+      revWrap.appendChild(ui.tipLabel({ text: "Revise the quote", what: "Change the offered premium before binding.", why: "Recorded as a new quote version with your reason. The authority check reruns on the new premium.", className: "label-11 block mb-9" }));
+      var premInput = ui.h("input", { class: "field-input", type: "number", min: "1", step: "1", value: String(p.premium) });
+      var whyInput = ui.h("input", { class: "field-input", placeholder: "Reason (required)" });
+      var revMsg = ui.h("div", { class: "field-hint" });
+      var revBtn = ui.h("button", { class: "btn", type: "button" }, "Revise quote");
+      revBtn.addEventListener("click", function () {
+        var res = PAS.reviseQuote(p.id, premInput.value, whyInput.value);
+        if (!res.ok) { revMsg.textContent = res.error; return; }
+        render();
+      });
+      var revRow = ui.h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
+      revRow.appendChild(ui.field({ label: "New premium" }, premInput));
+      revRow.appendChild(ui.field({ label: "Reason" }, whyInput));
+      revRow.appendChild(revBtn);
+      revWrap.appendChild(revRow);
+      revWrap.appendChild(revMsg);
+      left.push(revWrap);
+    }
     left.push(ui.kv({ k: "Requested effective", v: PAS.fmtDate(p.effectiveDate), what: "Date cover is asked to begin." }));
     left.push(ui.kv({ k: "Producer", v: p.producer, what: "Broker or channel that placed the risk." }));
     left.push(ui.kv({ k: "Received", v: PAS.fmtDate(p.submittedOn), what: "Date the submission landed." }));

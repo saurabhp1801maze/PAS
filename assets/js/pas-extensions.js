@@ -1056,9 +1056,9 @@
      dates and premium from here on. The audit argument is passed through — the earlier wrapper
      dropped it, which silently lost the reviewer's comment on every renewal. */
   var _decideRenewal = PAS.decideRenewal;
-  PAS.decideRenewal = function (id, txnId, approve, prem, audit) {
+  PAS.decideRenewal = function (id, txnId, approve, prem, audit, opts) {
     var before = PAS.getPolicy(id);
-    var result = _decideRenewal(id, txnId, approve, prem, audit);
+    var result = _decideRenewal(id, txnId, approve, prem, audit, opts);
     if (approve && before) {
       PAS._patchPolicy(id, function (p) {
         var terms = (p.terms || []).map(function (t) {

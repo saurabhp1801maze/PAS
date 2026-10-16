@@ -70,6 +70,9 @@
     var rb = reference.querySelector(".panel-body");
     rb.appendChild(ui.kv({ k: "Policy ID", v: policy.id, mono: true }));
     rb.appendChild(ui.kv({ k: "Term number", v: inv.termNumber }));
+    /* The ERD ties an invoice line to the policy transaction that billed it and the term it bills. */
+    rb.appendChild(ui.kv({ k: "Policy term", v: ui.erdRef(PAS.termIdOf(policy.id, inv.termNumber), PAS.recordsHref(policy.id, "policy_term"), "policy_term"), what: "The term this invoice bills." }));
+    if (doc.transactionId) rb.appendChild(ui.kv({ k: "Billing transaction", v: ui.erdRef(doc.transactionId, PAS.recordsHref(policy.id, "policy_transaction"), "The ledger row that generated this invoice"), what: "The ledger row this invoice was generated from." }));
     rb.appendChild(ui.kv({ k: "Quote number", v: inv.quoteNumber || "—", mono: !!inv.quoteNumber }));
     rb.appendChild(ui.kv({ k: "Rating version", v: inv.ratingVersion || "—" }));
     rb.appendChild(ui.kv({ k: "Underwritten by", v: inv.underwrittenBy || "—" }));

@@ -72,8 +72,7 @@
       tableContainer.innerHTML = "";
       tableContainer.appendChild(ui.dataTable({
         columns: [{ label: "Seq", what: "Monotonic order within the policy." }, "Policy", { label: "Type", what: "Kind of change." },
-          { label: "ERD record", what: "Where this row lives in the Veridex v4.9 ERD.", why: "Policy transactions are policy_transaction with an ERD transaction type; underwriting, bind and submission rows belong to their own tables." },
-          { label: "Term", what: "policy_term the row was written in." },
+          { label: "Term", what: "The term the row was written in." },
           { label: "Status", what: "Draft → Pending → Completed, or Rejected / Reversed.", rule: "Completed rows are never edited — corrections are new reversal rows." },
           { label: "Effective", what: "Business date the change applies from." },
           { label: "Recorded At", what: "System date and time it was entered.", why: "Storing both makes the ledger bitemporal and as-of queryable." },
@@ -98,9 +97,8 @@
           } else {
             actionCell = ui.h("span", { style: { fontSize: "11px", color: "var(--color-muted)" } }, "—");
           }
-          var chip = PAS.erdTxnChip(t.p, t.h);
           var termNo = t.h.termNumber || ((PAS.termOnDate(t.p, t.h.date) || {}).termNumber) || t.p.termNumber;
-          return [seqSpan, policyBtn, ui.modulePill(t.h.type), chip ? ui.erdRef(chip.label, chip.href, chip.title) : "—", ui.erdRef(PAS.termIdOf(t.p.id, termNo), PAS.recordsHref(t.p.id, "policy_term")), ui.txnStatusBadge(t.h.status, t.h.type, t.h.meta), PAS.fmtDate(t.h.date), recordedSpan, t.h.user, actionCell];
+          return [seqSpan, policyBtn, ui.modulePill(t.h.type), ui.erdRef(PAS.termIdOf(t.p.id, termNo), PAS.recordsHref(t.p.id, "policy_term")), ui.txnStatusBadge(t.h.status, t.h.type, t.h.meta), PAS.fmtDate(t.h.date), recordedSpan, t.h.user, actionCell];
         }),
         emptyText: "No transactions match these filters.",
       }));

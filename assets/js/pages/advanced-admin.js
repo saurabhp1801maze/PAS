@@ -88,11 +88,11 @@
       var start = pendingPageIndex * pendingPageSize;
       var pageRows = rows.slice(start, start + pendingPageSize);
       pendingWrap.appendChild(ui.dataTable({
-        columns: ["Policy", "Type", { label: "ERD record", what: "What this advanced type becomes in the Veridex v4.9 ERD once approved.", why: "Reissue is a correct, Rescind a rescind_cancellation or reverse, Audit an audit, Lapse and Rewrite a cancel, Split and Merge an endorse." }, "Effective", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours remaining before it breaches that commitment (demo clock, not the real calendar)." }, "Detail", ""],
+        columns: ["Policy", "Type", { label: "Recorded as", what: "How this request is recorded on the policy once approved.", why: "A reissue is a correction, a rescind reverses the transaction it targets, an audit is a premium audit, a lapse or rewrite ends cover, a split or merge is an endorsement." }, "Effective", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours remaining before it breaches that commitment (demo clock, not the real calendar)." }, "Detail", ""],
         rows: pageRows.map(function (t) {
           var sla = PAS.getTxnSla(t.h);
-          var chip = PAS.erdTxnChip(t.p, t.h);
-          return [ui.cellId(t.p.id), ui.modulePill(t.h.type), chip ? ui.erdRef(chip.label, chip.href, chip.title) : "—", PAS.fmtDate(t.h.date),
+          var recordedAs = PAS.recordedAsLabel(t.p, t.h);
+          return [ui.cellId(t.p.id), ui.modulePill(t.h.type), recordedAs || "—", PAS.fmtDate(t.h.date),
             ui.pill(sla.breached ? "red" : "green", sla.remainingHours + "h"),
             ui.h("span", { style: { fontSize: "12px", color: "var(--color-ink-secondary)" } }, t.h.title),
             ui.cellOpen("Review")];

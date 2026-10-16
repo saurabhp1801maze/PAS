@@ -77,7 +77,7 @@
       ["documents", "Documents"],
       ["ledger", "Transaction ledger"],
       ["terms", "Term history"],
-      ["records", "PAS records"],
+      ["records", "Policy records"],
       ["xref", "Cross-references"]
     );
 
@@ -179,10 +179,10 @@
     var panel = ui.panel({ title: "Cover", what: "What the policy insures." }, []);
     var cb = panel.querySelector(".panel-body");
     cb.appendChild(ui.kv({ k: "Product", v: policy.product }));
-    cb.appendChild(ui.kv({ k: "Sum insured", v: policy.sumInsured || "—", what: "The aggregate limit for the term — the ERD's policy_limit_bucket." }));
+    cb.appendChild(ui.kv({ k: "Sum insured", v: policy.sumInsured || "—", what: "The aggregate limit for the term." }));
     var bucket = (PAS.pasRecordTables(policy).find(function (t) { return t.name === "policy_limit_bucket"; }) || { rows: [] }).rows.slice(-1)[0];
     if (bucket && bucket[6] !== "—") cb.appendChild(ui.kv({ k: "Limit available this term", v: bucket[6], what: "Sum insured less claim payments on losses in the live term.", why: "Aggregate limits erode as claims are paid." }));
-    cb.appendChild(ui.kv({ k: "Premium", v: PAS.money(policy.premium), what: "Annual premium. Fees and taxes are kept separately (policy_charge)." }));
+    cb.appendChild(ui.kv({ k: "Premium", v: PAS.money(policy.premium), what: "Annual premium. Fees and taxes are shown separately." }));
     cb.appendChild(ui.kv({ k: "Term number", v: policy.termNumber, what: "How many times this policy has renewed." }));
     cb.appendChild(ui.kv({ k: "State", v: policy.state || "—", what: "Jurisdiction this risk is written in." }));
     cb.appendChild(ui.kv({ k: "Submitted", v: (policy.submittedOn || policy.effectiveDate) ? PAS.fmtDate(policy.submittedOn || policy.effectiveDate) : "—", what: "When this record first entered the book.", why: policy.submittedOn ? "" : "Not separately recorded for this record — falls back to its effective date." }));
@@ -224,8 +224,8 @@
     var charges = (PAS.pasRecordTables(policy).find(function (t) { return t.name === "policy_charge"; }) || { rows: [] }).rows;
     if (charges.length) {
       var chWrap = ui.h("div", { class: "mt-13" });
-      chWrap.appendChild(ui.tipLabel({ text: "Fees and taxes", what: "Charges on top of premium, each payable to its own party.", why: "The ERD keeps these apart from premium (policy_charge) because they are remitted to different parties.", className: "label-11 block mb-9" }));
-      charges.forEach(function (r) { chWrap.appendChild(ui.kv({ k: r[3], v: r[6] + " → " + r[5], what: "charge_type " + r[2] + (r[7] === "Yes" ? "; refundable pro rata on cancellation" : "; not refundable") + "." })); });
+      chWrap.appendChild(ui.tipLabel({ text: "Fees and taxes", what: "Charges on top of premium, each payable to its own party.", why: "Kept apart from premium because each is paid on to a different party.", className: "label-11 block mb-9" }));
+      charges.forEach(function (r) { chWrap.appendChild(ui.kv({ k: r[3], v: r[6] + " → " + r[5], what: PAS.displayValue(r[2]) + (r[7] === "Yes" ? "; refundable pro rata on cancellation" : "; not refundable") + "." })); });
       cb.appendChild(chWrap);
     }
     var breakdown = PAS.coverageBreakdown(policy);
@@ -251,17 +251,17 @@
       if (!name || name === "Direct") return name || "—";
       return ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [
         document.createTextNode(name),
-        ui.erdRef(PAS.partyIdOf(name), PAS.recordsHref(policy.id, "policy_party"), "party_id · role_type " + role),
+        ui.erdRef(PAS.partyIdOf(name), PAS.recordsHref(policy.id, "policy_party"), "Party ID · " + PAS.displayValue(role)),
       ]);
     }
-    pb.appendChild(ui.kv({ k: "Named insured", v: partyVal(policy.holder, "named_insured"), what: "policy_party role_type: named_insured." }));
+    pb.appendChild(ui.kv({ k: "Named insured", v: partyVal(policy.holder, "named_insured"), what: "The party the policy is issued to." }));
     (policy.parties && policy.parties.additionalInsureds || []).forEach(function (n, i) {
       pb.appendChild(ui.kv({ k: "Additional insured " + (i + 1), v: partyVal(n, "additional_insured") }));
     });
     (policy.parties && policy.parties.certificateHolders || []).forEach(function (n, i) {
       pb.appendChild(ui.kv({ k: "Certificate holder " + (i + 1), v: n }));
     });
-    pb.appendChild(ui.kv({ k: "Producer", v: partyVal(policy.producer, "producer"), what: "Broker or channel that placed the risk — the initiator, not the decision-maker. policy_party role_type: producer." }));
+    pb.appendChild(ui.kv({ k: "Producer", v: partyVal(policy.producer, "producer"), what: "Broker or channel that placed the risk — the initiator, not the decision-maker." }));
     /* Underwritten by: who accepted the risk — PAS.underwriterOf, the one shared source every
        screen that names this reads from (also the renewal pipeline's owner column, requestedByCell
        on Pending Approvals). Normally a real completed Underwriting decision; for a quote-imported
@@ -275,15 +275,15 @@
         : "No completed underwriting decision on file yet.",
       why: "Producer is who asked; this is who accepted the risk and is accountable for it.",
     }));
-    pb.appendChild(ui.kv({ k: "MGA", v: partyVal(policy.mga, "mga"), what: "Wholesale facility holding binding authority on this risk. policy_party role_type: mga." }));
-    pb.appendChild(ui.kv({ k: "Carrier", v: partyVal(policy.carrier, "carrier"), what: "Risk-bearing partner this policy is actually written on. The ERD's carrier_party; shown as Reinsurer on the directory pages." }));
+    pb.appendChild(ui.kv({ k: "MGA", v: partyVal(policy.mga, "mga"), what: "Wholesale facility holding binding authority on this risk." }));
+    pb.appendChild(ui.kv({ k: "Carrier", v: partyVal(policy.carrier, "carrier"), what: "Risk-bearing partner this policy is actually written on." }));
     pb.appendChild(ui.kv({ k: "ETag", v: policy.etag || PAS.getPolicyEtag(policy.id), mono: true, what: "Concurrency token for PAS API writes." }));
     pb.appendChild(ui.kv({ k: "Auto-renew", v: policy.autoRenew ? "Yes" : "No" }));
     pb.appendChild(ui.kv({ k: "Status", v: ui.badge(policy.status) }));
     if (policy.binder) {
-      pb.appendChild(ui.tipLabel({ text: "Binder", what: "Provisional cover note — legal evidence of cover until formal issue.", why: "In the ERD this is the bind_request; each subjectivity below is a quote_condition.", className: "label-11 block mt-13 mb-9" }));
+      pb.appendChild(ui.tipLabel({ text: "Binder", what: "Provisional cover note — legal evidence of cover until formal issue.", why: "Each subjectivity below is a condition on the quote that must be met or waived before issue.", className: "label-11 block mt-13 mb-9" }));
       var br = PAS.bindRequestOf(policy);
-      if (br) pb.appendChild(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(br.bindRequestId, PAS.recordsHref(policy.id, "bind_request"), "bind_request"), ui.pill(br.authorityCheckResult === "referred" ? "amber" : "green", br.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "authority_check_result: whether the bind was inside the underwriter's authority or referred." }));
+      if (br) pb.appendChild(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(br.bindRequestId, PAS.recordsHref(policy.id, "bind_request"), "Bind request"), ui.pill(br.authorityCheckResult === "referred" ? "amber" : "green", br.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "Whether the bind was inside the underwriter's authority or referred." }));
       pb.appendChild(ui.kv({ k: "Binder number", v: policy.binder.number, mono: true }));
       pb.appendChild(ui.kv({ k: "Bound on", v: policy.binder.boundOn ? PAS.fmtDate(policy.binder.boundOn) : "—" }));
       pb.appendChild(ui.kv({ k: "Expiry", v: policy.binder.expiryDate || "—", rule: "Issuing after binder expiry is not permitted — the risk must be re-bound." }));
@@ -396,7 +396,7 @@
     var body = [];
     body.push(ui.tipLabel({ text: "Claims", what: "Every claim reported against this policy.", why: "Incurred is always paid plus the open reserve; both come from the movement ledger below.", className: "label-11 block mb-9" }));
     body.push(ui.dataTable({
-      columns: ["Claim", "Type", "Status", { label: "Loss date", what: "Seed claims only record a report date, so it is used as the loss date." }, { label: "Term", what: "The policy term in force on the loss date." }, { label: "Version in force", what: "The policy_version in force on the loss date — the cover this claim is checked against.", why: "The ERD ties each claim to the version in force on the loss date, which matters after backdated changes." }, "Incurred", "Paid", "Reserved"],
+      columns: ["Claim", "Type", "Status", { label: "Loss date", what: "Seed claims only record a report date, so it is used as the loss date." }, { label: "Term", what: "The policy term in force on the loss date." }, { label: "Version in force", what: "The policy version in force on the loss date — the cover this claim is checked against.", why: "Checked against the version in force on the loss date, so a later backdated change is taken into account." }, "Incurred", "Paid", "Reserved"],
       rows: claims.map(function (c) {
         var v = c.lossDate ? PAS.versionAt(policy, c.lossDate) : null;
         return [ui.h("span", { class: "cell-id" }, c.id), c.type, ui.pill(c.status === "Open" ? "amber" : "gray", c.status), PAS.fmtDate(c.lossDate), c.termNumber ? "Term " + c.termNumber : "Outside recorded terms",
@@ -552,7 +552,7 @@
       headRow.appendChild(invBtn);
     }
     var table = ui.dataTable({
-      columns: ["Document", { label: "Type", what: "Schedule, certificate, invoice, notice or evidence." }, { label: "Version", what: "Incremented each regeneration.", why: "Lets you prove what the customer held on any date." }, "Generated", { label: "Delivery", what: "PAS document delivery status — or, for evidence received from the insured/broker, when it arrived." }, { label: "Txn", what: "Ledger row that triggered generation, or that this evidence supports." }, { label: "Policy version", what: "The policy_version current when this document was produced — policy_form in the ERD." }, ""],
+      columns: ["Document", { label: "Type", what: "Schedule, certificate, invoice, notice or evidence." }, { label: "Version", what: "Incremented each regeneration.", why: "Lets you prove what the customer held on any date." }, "Generated", { label: "Delivery", what: "PAS document delivery status — or, for evidence received from the insured/broker, when it arrived." }, { label: "Txn", what: "Ledger row that triggered generation, or that this evidence supports." }, { label: "Policy version", what: "The policy version current when this document was produced." }, ""],
       rows: (policy.documents || []).map(function (d) {
         var docVersion = PAS.versionAt(policy, String(d.generatedAt || PAS.todayISO()).slice(0, 10));
         var nameSpan = ui.h("span", { style: { display: "inline-flex", alignItems: "center", gap: "7px", fontWeight: "600" } }, [PAS.icon("file-text", { size: 13, color: "var(--color-link)" }), document.createTextNode(d.name)]);
@@ -600,11 +600,10 @@
   function ledgerSection(policy) {
     var sorted = policy.history.slice().sort(function (a, b) { return b.seq - a.seq; });
     var table = ui.dataTable({
-      columns: [{ label: "Seq", what: "Order within this policy's ledger." }, "Date", "Type", { label: "ERD record", what: "Where this row lives in the Veridex v4.9 ERD.", why: "Policy transactions are policy_transaction with an ERD transaction type; underwriting, bind and submission rows belong to their own tables." }, { label: "Term", what: "policy_term the row was written in." }, { label: "Version", what: "The policy_version this transaction opened, if it changed the policy." }, { label: "Status", what: "Whether this transaction has been applied." }, "Detail", "By"],
+      columns: [{ label: "Seq", what: "Order within this policy's ledger." }, "Date", "Type", { label: "Recorded as", what: "How this row is recorded on the policy.", why: "A transfer is recorded as an endorsement, a reissue as a correction, a reversal as a reversal. Underwriting, bind and submission rows are not policy transactions." }, { label: "Term", what: "The term the row was written in." }, { label: "Version", what: "The policy version this transaction opened, if it changed the policy." }, { label: "Status", what: "Whether this transaction has been applied." }, "Detail", "By"],
       rows: sorted.map(function (h) {
-        var erdType = PAS.erdTxnTypeOf(policy, h);
-        var table = PAS.erdTableOfTxn(policy, h);
-        var erdCell = table ? ui.erdRef(table + (erdType ? " · " + erdType : ""), PAS.recordsHref(policy.id, table), erdType ? ("transaction_type " + erdType + ", reason " + PAS.erdReasonCodeOf(h)) : table) : "—";
+        var recordedAs = PAS.recordedAsLabel(policy, h);
+        var erdCell = recordedAs ? ui.erdRef(recordedAs, PAS.recordsHref(policy.id, "policy_transaction"), "Reason: " + PAS.displayValue(PAS.erdReasonCodeOf(h))) : "—";
         var termNo = h.termNumber || ((PAS.termOnDate(policy, h.date) || {}).termNumber) || policy.termNumber;
         var ver = PAS.versionOfTxn(policy, h.id);
         var detail = ui.h("span", { style: { fontSize: "12px", color: "var(--color-ink-secondary)", whiteSpace: "normal", display: "inline-block", maxWidth: "420px" } }, h.detail);
@@ -667,9 +666,9 @@
     function result(res) { if (!res.ok) { msg.textContent = res.error; return; } rerender(); }
 
     var typeSel = ui.h("select", { class: "field-input select-fixed" });
-    PAS.CONDITION_TYPES.forEach(function (t) { typeSel.appendChild(ui.h("option", { value: t }, t.replace(/_/g, " "))); });
+    PAS.CONDITION_TYPES.forEach(function (t) { typeSel.appendChild(ui.h("option", { value: t }, PAS.displayValue(t))); });
     var consSel = ui.h("select", { class: "field-input select-fixed" });
-    PAS.CONDITION_CONSEQUENCES.forEach(function (t) { consSel.appendChild(ui.h("option", { value: t }, t.replace(/_/g, " "))); });
+    PAS.CONDITION_CONSEQUENCES.forEach(function (t) { consSel.appendChild(ui.h("option", { value: t }, PAS.displayValue(t))); });
     var textInput = ui.h("input", { class: "field-input", placeholder: "Condition (required)" });
     var dueInput = ui.h("input", { class: "field-input", type: "date", value: PAS.addDays(PAS.todayISO(), 30) });
     var addBtn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Add condition");
@@ -709,22 +708,32 @@
 
   function recordsSection(policy, rerender) {
     var body = [];
-    body.push(ui.callout("info", "Every PAS table in the Veridex One L3 v4.9 ERD for this policy. Recorded tables are written when a change is saved. Derived tables are built from data the record already holds, so they cannot disagree with it. Rows marked (rebuilt) were reconstructed from the ledger for history that existed before recording began."));
+    body.push(ui.callout("info", "Everything held on this policy: its terms and versions, every transaction and what it changed, premium, the quote it was bound from, and renewals. Rows marked (rebuilt) were reconstructed from the ledger for history recorded before versioning began."));
     var tables = PAS.pasRecordTables(policy);
     var pad = ui.h("div", { class: "mt-18" });
     pad.appendChild(versionLookup(policy));
     body.push(pad);
-    tables.forEach(function (t) {
-      var head = ui.h("div", { class: "mt-18 mb-9", id: "pas-" + t.name, style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "center" } });
-      head.appendChild(ui.h("span", { class: "cell-id" }, t.name));
-      head.appendChild(ui.pill(t.kind === "Recorded" ? "blue" : "gray", t.kind));
-      head.appendChild(ui.h("span", { class: "field-hint" }, t.module + " · " + t.rows.length + " row" + (t.rows.length === 1 ? "" : "s")));
-      body.push(head);
-      body.push(ui.h("div", { class: "field-hint mb-9" }, t.note));
-      body.push(ui.dataTable({ columns: t.columns, rows: t.rows, emptyText: "No rows for this policy.", wrapCells: true }));
-      if (t.name === "policy_condition" && PAS.isOnPolicyStatus(policy.status)) body.push(conditionForms(policy, rerender));
+    var byName = {};
+    tables.forEach(function (t) { byName[t.name] = t; });
+    PAS.RECORD_GROUPS.forEach(function (g) {
+      body.push(ui.h("div", { class: "kpi-section-label mt-18" }, g[0]));
+      g[1].forEach(function (name) {
+        var t = byName[name];
+        if (!t) return;
+        var head = ui.h("div", { class: "mt-13 mb-9", id: "pas-" + t.name, style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "center" } });
+        head.appendChild(ui.h("strong", {}, PAS.RECORD_TITLES[t.name] || t.name));
+        head.appendChild(ui.h("span", { class: "field-hint" }, t.rows.length + " row" + (t.rows.length === 1 ? "" : "s")));
+        body.push(head);
+        body.push(ui.h("div", { class: "field-hint mb-9" }, PAS.displayNote(t.note)));
+        body.push(ui.dataTable({
+          columns: t.columns.map(function (c, i) { return PAS.displayHeader(c, i === 0); }),
+          rows: t.rows.map(function (r) { return r.map(function (v) { return PAS.displayValue(v); }); }),
+          emptyText: "Nothing recorded for this policy.", wrapCells: true,
+        }));
+        if (t.name === "policy_condition" && PAS.isOnPolicyStatus(policy.status)) body.push(conditionForms(policy, rerender));
+      });
     });
-    return section("records", "PAS records", "Veridex v4.9 ERD — Modules 9, 10 and 27", body);
+    return section("records", "Policy records", "Terms, versions, transactions, premium, quote and renewal", body);
   }
 
   /* ================= term history ================= */
@@ -732,7 +741,7 @@
      older than every recorded renewal has no premium on file, and says so rather than guessing. */
   function termsSection(policy) {
     var table = ui.dataTable({
-      columns: ["Term", "Effective", "Expiration", "Premium", "Status", { label: "Renewed from", what: "The term this one replaced." }, { label: "Transactions", what: "Ledger rows written during this term." }, { label: "Versions", what: "policy_version rows for this term: current, and superseded by later changes." }],
+      columns: ["Term", "Effective", "Expiration", "Premium", "Status", { label: "Renewed from", what: "The term this one replaced." }, { label: "Transactions", what: "Ledger rows written during this term." }, { label: "Versions", what: "Policy versions for this term: current ones, and ones replaced by later changes." }],
       rows: (policy.terms || []).slice().reverse().map(function (t) {
         return [
           ui.h("span", { class: "cell-id" }, t.termId || ("Term " + t.termNumber)),

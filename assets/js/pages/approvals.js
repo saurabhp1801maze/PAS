@@ -109,7 +109,7 @@
       var start = pageIndex * pageSize;
       var pageRows = rows.slice(start, start + pageSize);
       tableContainer.appendChild(ui.dataTable({
-        columns: [{ label: "#", what: "This request's priority rank in the list — most urgent (breached SLA, then soonest to breach) first." }, "Policy", "Insured", { label: "Type", what: "Which kind of transaction is held." }, { label: "ERD record", what: "The Veridex v4.9 record this decision writes to." }, "Requested by", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours until it breaches that commitment (demo clock, not the real calendar)." }, { label: "Why it is held", what: "What was submitted, and by whom.", rule: "Material endorsements, fraud cancellations and authority referrals always hold." }, { label: "Effective", what: "Business date it would take effect." }, ""],
+        columns: [{ label: "#", what: "This request's priority rank in the list — most urgent (breached SLA, then soonest to breach) first." }, "Policy", "Insured", { label: "Type", what: "Which kind of transaction is held." }, "Requested by", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours until it breaches that commitment (demo clock, not the real calendar)." }, { label: "Why it is held", what: "What was submitted, and by whom.", rule: "Material endorsements, fraud cancellations and authority referrals always hold." }, { label: "Effective", what: "Business date it would take effect." }, ""],
         rows: pageRows.map(function (t, i) {
           /* Rank in the sorted, paginated list — not the transaction's position in its own
              policy's ledger (t.h.seq). This table spans many different policies, so ledger
@@ -123,8 +123,7 @@
           var sla = slaOf(t);
           var reviewBtn = ui.h("button", { class: "btn small tone-primary" }, "Review →");
           reviewBtn.addEventListener("click", function () { openReview(t); });
-          var chip = PAS.erdTxnChip(t.p, t.h);
-          return [seqSpan, idSpan, t.p.holder, ui.modulePill(t.h.type), chip ? ui.erdRef(chip.label, chip.href, chip.title) : "—", ui.requestedByCell(t), ui.pill(sla.breached ? "red" : "amber", sla.remainingHours + "h"), detailSpan, PAS.fmtDate(t.h.date), reviewBtn];
+          return [seqSpan, idSpan, t.p.holder, ui.modulePill(t.h.type), ui.requestedByCell(t), ui.pill(sla.breached ? "red" : "amber", sla.remainingHours + "h"), detailSpan, PAS.fmtDate(t.h.date), reviewBtn];
         }),
         emptyText: "Nothing awaiting approval.",
       }));

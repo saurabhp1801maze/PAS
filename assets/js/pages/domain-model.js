@@ -8,13 +8,13 @@
   /* Guidewire PolicyCenter's transaction taxonomy, which docs/common.md names as the model this
      platform is built around. `built` is read against what the ledger can actually record. */
   var TAXONOMY = [
-    ["Submission", "A new risk arrives and is scored, priced and accepted or declined.", true, "Underwriting desk", "submission → quote_version → bind_request; issue writes policy_transaction · new"],
-    ["Policy Change", "A mid-term alteration to an in-force contract — the endorsement.", true, "Endorsement desk", "policy_transaction · endorse + policy_endorsement"],
-    ["Renewal", "A new term on the same policy, re-underwritten and re-priced.", true, "Renewal desk", "renewal_case → policy_transaction · renew; new policy_term"],
-    ["Cancellation", "Cover ends before the term does, on one of three bases.", true, "Cancellation desk", "policy_transaction · cancel + policy_cancellation"],
-    ["Reinstatement", "A cancelled policy is restored, inside a limited window.", true, "Reinstatement desk", "policy_transaction · reinstate + policy_reinstatement"],
-    ["Rewrite (Transfer)", "A change of named insured — same policy ID, same term, same ledger, only the holder changes.", true, "Transfer desk", "policy_transaction · endorse (change_named_insured)"],
-    ["Reissue", "Correct a document without altering coverage terms.", false, "Not built", "policy_transaction · correct"],
+    ["Submission", "A new risk arrives and is scored, priced and accepted or declined.", true, "Underwriting desk", "Submission → quote version → bind request → issued as new business"],
+    ["Policy Change", "A mid-term alteration to an in-force contract — the endorsement.", true, "Endorsement desk", "Endorsement, with its change type and the new version"],
+    ["Renewal", "A new term on the same policy, re-underwritten and re-priced.", true, "Renewal desk", "Renewal case → renewal offer → new term"],
+    ["Cancellation", "Cover ends before the term does, on one of three bases.", true, "Cancellation desk", "Cancellation, with earned premium, penalty and net refund"],
+    ["Reinstatement", "A cancelled policy is restored, inside a limited window.", true, "Reinstatement desk", "Reinstatement, linked to the cancellation it reverses and any lapse"],
+    ["Rewrite (Transfer)", "A change of named insured — same policy ID, same term, same ledger, only the holder changes.", true, "Transfer desk", "Endorsement — change of named insured"],
+    ["Reissue", "Correct a document without altering coverage terms.", false, "Not built", "Correction"],
   ];
 
   var PATTERNS = [
@@ -83,10 +83,10 @@
         { label: "What it does", what: "The business event the type records." },
         { label: "Status", what: "Whether this app can record the type today.", rule: "Reissue is named in the design docs but was never built." },
         { label: "Where", what: "The desk that owns the decision." },
-        { label: "Veridex v4.9 ERD", what: "The PAS tables this type writes to (Modules 9, 10 and 27).", why: "Every completed type also opens a policy_version and appends policy_transaction_status_history and policy_transaction_change rows." }],
+        { label: "Recorded as", what: "What this type records on the policy.", why: "Every completed type also opens a new policy version and logs its status changes and every field it changed." }],
       rows: TAXONOMY.map(function (t) {
         return [ui.h("span", { class: "cell-name" }, t[0]), t[1],
-          ui.pill(t[2] ? "green" : "red", t[2] ? "Implemented" : "Missing"), t[3], ui.h("span", { class: "mono", style: { fontSize: "11.5px" } }, t[4])];
+          ui.pill(t[2] ? "green" : "red", t[2] ? "Implemented" : "Missing"), t[3], t[4]];
       }),
       wrapCells: true,
     }));

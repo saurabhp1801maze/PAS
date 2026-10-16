@@ -581,15 +581,15 @@
       ["policy_number", "account (named insured party)", "product", "carrier_party", "administering MGA", "currency", "status"],
       [[p.id, dash(partyIdOf(p.holder)), p.product, dash(partyIdOf(p.carrier)), dash(p.mga), "USD", p.status]]);
 
-    add("policy_term", "Module 10, p.14", "Recorded", "One row per term, chained by prior_term_id.",
+    add("policy_term", "Module 10, p.14", "Recorded", "One row per term, each pointing back at the term it renewed.",
       ["policy_term_id", "prior_term_id", "term_no", "effective_from", "effective_to", "premium", "status"],
       (p.terms || []).map(function (t) { return [t.termId, dash(t.priorTermId), t.termNumber, t.effectiveDate, t.expirationDate, t.premium == null ? "Not recorded" : money(t.premium), t.status]; }));
 
-    add("policy_transaction", "Module 10, p.14", "Derived", "Policy transactions only. Submission, underwriting, bind and servicing rows belong to other tables.",
+    add("policy_transaction", "Module 10, p.14", "Derived", "Changes to the policy itself. Submission, underwriting, bind and service rows are not listed here.",
       ["policy_transaction_id", "term", "transaction_type", "transaction_reason_code", "effective_date", "transaction_date", "status", "is_out_of_sequence", "reverses_transaction_id", "supersedes_transaction_id", "bind_request_id", "source_quote_version_id"],
       txns.map(function (t) { return [t.policyTransactionId, t.policyTermId, t.transactionType, t.transactionReasonCode, t.effectiveDate, t.transactionDate, t.status, yes(t.isOutOfSequence), dash(t.reversesTransactionId), dash(t.supersedesTransactionId), dash(t.bindRequestId), dash(t.sourceQuoteVersionId)]; }));
 
-    add("policy_version", "Module 10, p.14", "Recorded", "Dated on two axes: effective_from/effective_to (when cover applies) and recorded_at/superseded_at (when we knew it).",
+    add("policy_version", "Module 10, p.14", "Recorded", "Each version has two sets of dates: when its cover applies, and when it was recorded or replaced. A backdated change replaces later versions instead of editing them.",
       ["policy_version_id", "term", "transaction", "effective_from", "effective_to", "recorded_at", "superseded_at", "premium", "named insured", "status", "out of sequence", "snapshot_hash"],
       (p.versions || []).slice().sort(function (a, b) { return a.versionNo - b.versionNo; }).map(function (v) {
         return [v.policyVersionId + (v.backfilled ? " (rebuilt)" : ""), v.policyTermId, dash(v.transactionId), v.effectiveFrom, v.effectiveTo, String(v.recordedAt).slice(0, 19).replace("T", " "), v.supersededAt ? String(v.supersededAt).slice(0, 19).replace("T", " ") : "current", amt(v.snapshot.premium), v.snapshot.holder, v.snapshot.status, yes(v.isOutOfSequence), v.snapshotHash];
@@ -599,7 +599,7 @@
     currentVersions.forEach(function (v) {
       partiesOfSnapshot(v.snapshot).forEach(function (pt) { partyRows.push([v.policyVersionId, partyIdOf(pt.name), pt.role, pt.name, "—"]); });
     });
-    add("policy_party", "Module 10, p.14", "Derived", "Parties on each current version. The mailing address column is empty: the prototype holds no addresses.",
+    add("policy_party", "Module 10, p.14", "Derived", "Parties on each current version. No mailing addresses are held yet.",
       ["policy_version_id", "party_id", "role_type", "name", "mailing_address_id"], partyRows);
 
     var lineRows = [], coverageRows = [];
@@ -724,11 +724,11 @@
     });
     add("policy_cancellation", "Module 10, p.14", "Derived", "Cancellation detail, computed with the same calculation the cancellation desk uses.",
       ["cancellation_id", "policy_transaction_id", "status", "cancellation_type", "initiated_by", "notice_sent_date", "effective_date", "earned_premium", "return_before_penalty", "short_rate_penalty", "fees_retained", "net_refund"], cancelRows);
-    add("policy_endorsement", "Module 10, p.14", "Derived", "Endorsement detail. A transfer of named insured is an endorsement in the ERD.",
+    add("policy_endorsement", "Module 10, p.14", "Derived", "Endorsement detail. A transfer of named insured is recorded as an endorsement.",
       ["endorsement_id", "policy_transaction_id", "status", "endorsement_type", "requested_date", "requested_by"], endorseRows);
     add("policy_reinstatement", "Module 10, p.14", "Derived", "Reinstatement detail, linked to the cancellation it reverses.",
       ["reinstatement_id", "policy_transaction_id", "status", "cancelled_transaction_id", "has_lapse", "lapse_from", "lapse_to", "outstanding_premium_collected"], reinstateRows);
-    add("policy_premium_audit", "Module 10, p.14", "Derived", "From Audit transactions logged on the Advanced admin page. Exposure lines (policy_audit_exposure) are not captured — no product in this book is rated on payroll or sales.",
+    add("policy_premium_audit", "Module 10, p.14", "Derived", "From premium audits logged on the Advanced admin page. Reported and audited payroll or sales lines are not held — no product in this book is rated on them.",
       ["premium_audit_id", "policy_transaction_id", "audit_type", "audit_method", "period_start", "period_end", "deposit_premium", "final_earned_premium", "premium_difference", "status"], auditRows);
 
     add("policy_transaction_change", "Module 10, p.14", "Recorded", "Every field a transaction changed, old and new value, and what it affects downstream.",
@@ -768,7 +768,7 @@
       var expiring = (p.terms || []).find(function (t) { return t.expirationDate === h.date; });
       qvRows.push(["QTE-" + h.id + "-V1", "QTE-" + h.id, 1, h.date, PAS.addYears(h.date, 1), h.meta && h.meta.newPremium != null ? money(h.meta.newPremium) : (expiring && expiring.premium != null ? money(expiring.premium) + " (expiring)" : "—"), "—", "—", addDays(h.date, -1), h.status === "Completed" ? "bound" : h.status === "Rejected" ? "declined" : "open"]);
     });
-    add("quote_version", "Module 9, p.13", "Derived", "Every revision of the offer is a new version; the latest is the one bound. Total premium is before charges; total_charges is fees plus taxes. valid_until is 30 days from the quote or revision date.",
+    add("quote_version", "Module 9, p.13", "Derived", "Every revision of the offer is a new version; the latest is the one bound. Premium is shown before fees and taxes. Each version is valid for 30 days from its date.",
       ["quote_version_id", "quote_id", "version_no", "effective_date", "expiration_date", "total_premium", "total_charges", "rating_version", "valid_until", "status"], qvRows);
 
     var lob = q.lob || p.product;
@@ -786,7 +786,7 @@
       charges.map(function (c, i) { return [ids.versionId + "-CHG" + (i + 1), ids.versionId, c.chargeType, c.name, dash(p.state || q.state), c.payableTo, money(c.amount)]; }));
 
     var subjectivities = (p.binder && p.binder.subjectivities) || [];
-    add("quote_condition", "Module 9, p.13", "Derived", "Binder subjectivities. A pre-bind one blocks issue until met or waived; a post-bind one is carried onto the policy as a policy_condition at issue.",
+    add("quote_condition", "Module 9, p.13", "Derived", "A pre-bind subjectivity blocks issue until met or waived; a post-bind one is carried onto the policy as a condition at issue.",
       ["quote_condition_id", "quote_version_id", "condition_type", "condition", "requirement_stage", "blocks_bind", "due_date", "status", "waived_by", "waived_at", "waiver_reason"],
       subjectivities.map(function (s, i) {
         var stage = s.stage === "post_bind" ? "post_bind" : "pre_bind";
@@ -854,12 +854,82 @@
     if (h.type === "Transfer") return "policy_transaction";
     return null;
   };
-  /* The ERD record chip for one ledger row: its table, and for a policy transaction its type. */
-  PAS.erdTxnChip = function (p, h) {
-    var table = PAS.erdTableOfTxn(p, h);
-    if (!table) return null;
-    var type = erdTxnType(p, h);
-    return { label: table + (type ? " · " + type : ""), href: PAS.recordsHref(p.id, table), title: type ? ("transaction_type " + type + ", reason " + reasonCode(h)) : table };
+  /* ================= display layer =================
+     The ERD names above are the data model. Screens never show them: everything visible goes
+     through these, so a user reads PAS business language ("Endorsement", "Version", "Bind
+     request") while the data underneath stays mapped to the ERD exactly. */
+  PAS.RECORD_TITLES = {
+    policy: "Policy", policy_term: "Terms", policy_transaction: "Transactions", policy_version: "Versions",
+    policy_party: "Parties", policy_line: "Lines of business", policy_coverage: "Coverages", policy_charge: "Fees and taxes",
+    policy_form: "Forms and documents", policy_transaction_premium: "Written premium by transaction", earned_premium: "Earned premium",
+    policy_condition: "Policy conditions", policy_limit_bucket: "Limits", policy_cancellation: "Cancellations",
+    policy_endorsement: "Endorsements", policy_reinstatement: "Reinstatements", policy_premium_audit: "Premium audits",
+    policy_transaction_change: "What each transaction changed", policy_transaction_status_history: "Transaction status history",
+    quote: "Quotes", quote_version: "Quote versions", quote_line: "Quoted lines", quote_coverage: "Quoted coverages",
+    quote_charge: "Quoted fees and taxes", quote_condition: "Subjectivities", bind_request: "Bind request",
+    renewal_case: "Renewal cases", renewal_decision: "Renewal decisions",
+  };
+  PAS.RECORD_GROUPS = [
+    ["Policy", ["policy", "policy_term", "policy_version", "policy_party", "policy_line", "policy_coverage", "policy_limit_bucket", "policy_charge", "policy_form", "policy_condition"]],
+    ["Transactions", ["policy_transaction", "policy_endorsement", "policy_cancellation", "policy_reinstatement", "policy_premium_audit", "policy_transaction_change", "policy_transaction_status_history"]],
+    ["Premium", ["policy_transaction_premium", "earned_premium"]],
+    ["Quote and bind", ["quote", "quote_version", "quote_line", "quote_coverage", "quote_charge", "quote_condition", "bind_request"]],
+    ["Renewal", ["renewal_case", "renewal_decision"]],
+  ];
+  var VALUE_WORDS = {
+    "new": "New business", renew: "Renewal", endorse: "Endorsement", cancel: "Cancellation", reinstate: "Reinstatement",
+    audit: "Premium audit", reverse: "Reversal", correct: "Correction", rescind_cancellation: "Rescinded cancellation",
+    new_business: "New business", within_authority: "Within authority", uw_review: "Underwriting review",
+    mga: "MGA", mga_fee: "MGA fee", uw: "Underwriting", lob: "Line of business", holder: "Named insured",
+    sl_tax: "Surplus lines tax", per_term: "Per term", pre_bind: "Pre-bind", post_bind: "Post-bind",
+    nonrenewed: "Non-renewed", nonrenew_by_insurer: "Non-renewed by insurer", offer_renewal: "Renewal offered",
+    insured_declined_offer: "Insured declined offer", insured_accepted: "Insured accepted", change_named_insured: "Change of named insured",
+  };
+  var HEADER_WORDS = {
+    policy_number: "Policy", policy_term_id: "Term", prior_term_id: "Renewed from", term_no: "Term", policy_transaction_id: "Transaction",
+    policy_version_id: "Version", transaction_type: "Type", transaction_reason_code: "Reason", is_out_of_sequence: "Out of sequence",
+    reverses_transaction_id: "Reverses", supersedes_transaction_id: "Replaces", bind_request_id: "Bind request",
+    source_quote_version_id: "Quote version", quote_version_id: "Quote version", quote_id: "Quote", quote_no: "Quote number",
+    renewal_case_id: "Renewal case", expiring_policy_term_id: "Expiring term", renewal_policy_term_id: "New term",
+    party_id: "Party ID", role_type: "Role", mailing_address_id: "Mailing address", snapshot_hash: "Fingerprint",
+    recorded_at: "Recorded", superseded_at: "Replaced", effective_from: "Effective from", effective_to: "Effective to",
+    charge_type: "Charge", payable_to: "Payable to", is_refundable: "Refundable", lob: "Line of business",
+    "account (named insured party)": "Named insured", carrier_party: "Carrier", "administering MGA": "MGA", currency: "Currency",
+    txn_premium_id: "ID", written_premium_change: "Written premium change", earning_start: "Earning from", earning_end: "Earning to",
+    fiscal_period: "Month", earned_to_date: "Earned to date", limit_bucket_id: "ID", limit_type: "Limit", limit_basis: "Basis",
+    limit_amount: "Amount", eroded_by_payments: "Paid against it", requirement_stage: "Stage", blocks_bind: "Blocks issue",
+    authority_check_result: "Authority check", cancelled_transaction_id: "Cancellation reversed", has_lapse: "Lapse",
+    return_before_penalty: "Return premium before penalty", short_rate_penalty: "Short-rate penalty", net_refund: "Net refund",
+    notice_sent_date: "Notice sent", old_value: "Before", new_value: "After", rating: "Affects rating", uw: "Affects underwriting",
+    forms: "Affects forms", billing: "Affects billing", from_status: "From", to_status: "To", changed_at: "When", changed_by: "By",
+    target_offer_date: "Offer due", nonrenewal_notice_due_date: "Non-renewal notice due", decided_by: "Decided by", decided_at: "When",
+    decision_type: "Decision", valid_until: "Valid until", total_premium: "Premium", total_charges: "Fees and taxes",
+    rating_version: "Rating version", line_premium: "Premium", annual_premium: "Annual premium", "named insured": "Named insured",
+    "out of sequence": "Out of sequence", "evidence / waiver reason": "Evidence or waiver reason", "deposit_premium": "Deposit premium",
+    final_earned_premium: "Final earned premium", premium_difference: "Difference", outstanding_premium_collected: "Outstanding premium collected",
+  };
+  function sentence(s) { s = String(s).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* Column heading: a business word, never a column name. The first column is the row's own id. */
+  PAS.displayHeader = function (h, isFirst) {
+    if (HEADER_WORDS[h]) return HEADER_WORDS[h];
+    if (isFirst && /_id$/.test(h)) return "ID";
+    return sentence(String(h).replace(/_id$/, "").replace(/^policy_/, ""));
+  };
+  /* Cell value: stored codes (within_authority, named_insured, sumInsured) become words; ids,
+     amounts, dates and sentences pass through unchanged. */
+  PAS.displayValue = function (v) {
+    if (typeof v !== "string") return v;
+    if (VALUE_WORDS[v]) return VALUE_WORDS[v];
+    if (/^[a-z]+(_[a-z0-9]+)+$/.test(v) || /^[a-z]+([A-Z][a-z]+)+$/.test(v)) return sentence(v);
+    if (/^[a-z]+$/.test(v)) return v.charAt(0).toUpperCase() + v.slice(1);
+    return v;
+  };
+  PAS.displayNote = function (n) { return n; };
+  /* A ledger row's business type, as it is recorded: Reissue is recorded as a correction, a
+     transfer as an endorsement, a rescind as a rescinded cancellation. */
+  PAS.recordedAsLabel = function (p, h) {
+    var t = erdTxnType(p, h);
+    return t ? VALUE_WORDS[t] : null;
   };
   PAS.recordsHref = function (policyId, table) {
     return "policy-detail.html?policy=" + encodeURIComponent(policyId) + "&tab=records" + (table ? "#pas-" + table : "");

@@ -45,7 +45,7 @@
       left.push(row);
     });
     var subWrap = ui.h("div", { class: "mt-15" });
-    subWrap.appendChild(ui.tipLabel({ text: "Subjectivities", what: "Conditions on the quote (quote_condition in the ERD). A pre-bind one must be met or waived before issue; a post-bind one is carried onto the policy as a condition.", why: "Tick to clear — in production each is evidence-backed, not a checkbox.", className: "label-11 block mb-9" }));
+    subWrap.appendChild(ui.tipLabel({ text: "Subjectivities", what: "Conditions on the quote. A pre-bind one must be met or waived before issue; a post-bind one is carried onto the policy as a condition.", why: "Tick to clear — in production each is evidence-backed, not a checkbox.", className: "label-11 block mb-9" }));
     subs.forEach(function (s, i) {
       var row = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "9px", flexWrap: "wrap" } });
       row.appendChild(ui.checkboxRow({ checked: s.met, label: s.label, onChange: function () { PAS.toggleSubjectivity(p.id, i); render(); } }));
@@ -83,16 +83,16 @@
 
     var right = [];
     right.push(ui.tipLabel({ text: "Binder", what: "The provisional cover currently protecting this insured.", className: "label-11 block mb-10" }));
-    if (bindReq) right.push(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [ui.erdRef(bindReq.bindRequestId, PAS.recordsHref(p.id, "bind_request"), "bind_request"), ui.pill(bindReq.authorityCheckResult === "referred" ? "amber" : "green", bindReq.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "The ERD's bind_request and its authority_check_result." }));
-    right.push(ui.kv({ k: "Quote bound", v: ui.erdRef(quote.quoteVersionId, PAS.recordsHref(p.id, "quote_version"), "quote_version " + quote.quoteNo), what: "The quote version this bind is based on." }));
+    if (bindReq) right.push(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [ui.erdRef(bindReq.bindRequestId, PAS.recordsHref(p.id, "bind_request"), "Bind request"), ui.pill(bindReq.authorityCheckResult === "referred" ? "amber" : "green", bindReq.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "The bind request, and whether it was inside the underwriter's authority." }));
+    right.push(ui.kv({ k: "Quote bound", v: ui.erdRef(quote.quoteVersionId, PAS.recordsHref(p.id, "quote_version"), "Quote " + quote.quoteNo), what: "The quote version this bind is based on." }));
     right.push(ui.kv({ k: "Binder number", v: p.binder.number, mono: true, what: "Reference for provisional cover." }));
     right.push(ui.kv({ k: "Bound on", v: PAS.fmtDate(p.binder.boundOn), what: "Date provisional cover attached." }));
     right.push(ui.kv({ k: "Expires", v: p.binder.expiryDate, what: "Deadline to formalise.", rule: "Past this date the risk must be re-underwritten and re-bound." }));
     right.push(ui.kv({ k: "Days remaining", v: PAS.daysBetween(PAS.todayISO(), p.binder.expiryDate) + " days", what: "Time left on the binder." }));
     var effWrap = ui.h("div", { class: "mt-15" });
     effWrap.appendChild(ui.tipLabel({ text: "What issuing will do", what: "The exact side effects of pressing the button.", why: "Nothing hidden — issue is a compound operation.", className: "label-11 block mb-10" }));
-    var effects = [["Policy status → ACTIVE", "stamp"], ["First policy version opened (policy_version " + p.id + "-V1)", "layers"], ["Policy schedule generated & stored", "file-check-2"], ["Certificate of insurance generated", "file-check-2"], ["policyIssued published to Billing, Documents, Reinsurance", "zap"], ["Ledger entry appended (policy_transaction · new)", "git-branch"]];
-    if (postBind.length) effects.splice(2, 0, [postBind.length + " post-bind subjectivit" + (postBind.length === 1 ? "y" : "ies") + " carried onto the policy as conditions (policy_condition)", "clipboard-check"]);
+    var effects = [["Policy status → ACTIVE", "stamp"], ["First policy version opened (" + p.id + "-V1)", "layers"], ["Policy schedule generated & stored", "file-check-2"], ["Certificate of insurance generated", "file-check-2"], ["policyIssued published to Billing, Documents, Reinsurance", "zap"], ["Ledger entry appended — new business", "git-branch"]];
+    if (postBind.length) effects.splice(2, 0, [postBind.length + " post-bind subjectivit" + (postBind.length === 1 ? "y" : "ies") + " carried onto the policy as conditions", "clipboard-check"]);
     effects.forEach(function (pair) {
       var row = ui.h("div", { class: "effect-row" });
       row.appendChild(PAS.icon(pair[1], { size: 13 }));

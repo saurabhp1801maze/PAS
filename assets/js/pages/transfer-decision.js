@@ -24,11 +24,11 @@
     /* A transfer is an endorsement of type change_named_insured in the ERD: the policy_party
        named_insured row on the next version points at a different party. */
     function partyCell(name) {
-      return name ? ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [document.createTextNode(name), ui.erdRef(PAS.partyIdOf(name), null, "party_id")]) : "—";
+      return name ? ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [document.createTextNode(name), ui.erdRef(PAS.partyIdOf(name), null, "Party ID")]) : "—";
     }
     left.push(ui.kv({ k: "Current insured", v: partyCell(p.holder), what: "Named insured on the policy today." }));
     left.push(ui.kv({ k: "New insured", v: partyCell(meta.newHolder), what: "Who the policy will belong to if approved.", why: "The same name is the same party across the whole book, so a transfer to an existing customer joins their record." }));
-    left.push(ui.kv({ k: "ERD record", v: ui.erdRef("policy_transaction · endorse", PAS.recordsHref(p.id, "policy_endorsement"), "policy_endorsement type change_named_insured"), what: "A transfer is recorded as an endorsement of type change_named_insured, opening a new policy version." }));
+    left.push(ui.kv({ k: "Recorded as", v: ui.erdRef("Endorsement — change of named insured", PAS.recordsHref(p.id, "policy_endorsement")), what: "A transfer is recorded as an endorsement that changes the named insured, opening a new policy version." }));
     left.push(ui.kv({ k: "Reason", v: meta.reason || "—", what: "Why the transfer is being requested." }));
 
     var right = [];

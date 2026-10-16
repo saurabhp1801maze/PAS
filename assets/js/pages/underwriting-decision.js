@@ -25,7 +25,7 @@
     /* The submission's offer is the ERD's quote; every revision below is a new quote_version, and
        the latest one is what gets bound. */
     var quote = PAS.quoteOf(p);
-    left.push(ui.kv({ k: "Quote", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [ui.erdRef(quote.quoteId, PAS.recordsHref(p.id, "quote"), "quote " + quote.quoteNo), ui.erdRef(quote.quoteVersionId, PAS.recordsHref(p.id, "quote_version"), "quote_version — the current offer")]), what: "The quote and its current version.", why: "Each revision of the offered premium is a new quote version; earlier ones are kept." }));
+    left.push(ui.kv({ k: "Quote", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center", flexWrap: "wrap" } }, [ui.erdRef(quote.quoteId, PAS.recordsHref(p.id, "quote"), "Quote " + quote.quoteNo), ui.erdRef(quote.quoteVersionId, PAS.recordsHref(p.id, "quote_version"), "Current quote version")]), what: "The quote and its current version.", why: "Each revision of the offered premium is a new quote version; earlier ones are kept." }));
     if (["Submitted", "Referred"].indexOf(p.status) !== -1) {
       var revWrap = ui.h("div", { class: "mt-13" });
       revWrap.appendChild(ui.tipLabel({ text: "Revise the quote", what: "Change the offered premium before binding.", why: "Recorded as a new quote version with your reason. The authority check reruns on the new premium.", className: "label-11 block mb-9" }));

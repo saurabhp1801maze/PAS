@@ -2108,9 +2108,9 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     else console.log("  PASS  Claims tab shows \"" + needle + "\"");
   });
   var recordsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=records");
-  ["PAS records", "What was in force?", "policy_version", "policy_transaction_status_history", "policy_transaction_change", "quote_version", "bind_request", "renewal_case", "Add condition", "Recorded", "Derived"].forEach(function (needle) {
-    if (recordsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  PAS records tab missing \"" + needle + "\""); }
-    else console.log("  PASS  PAS records tab shows \"" + needle + "\"");
+  ["Policy records", "What was in force?", "Versions", "Transaction status history", "What each transaction changed", "Quote versions", "Bind request", "Renewal cases", "Add condition", "Quote and bind"].forEach(function (needle) {
+    if (recordsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Policy records tab missing \"" + needle + "\""); }
+    else console.log("  PASS  Policy records tab shows \"" + needle + "\"");
   });
   /* Every tab, for one policy in each lifecycle state, renders without throwing — and the ledger,
      parties and header carry their ERD ids. */
@@ -2138,7 +2138,7 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     else console.log("  PASS  every policy-detail tab renders for a " + kind + " policy (" + p.id + ")");
   });
   var ledgerTxt = renderText("policy-detail", "?policy=" + encodeURIComponent(pick.active.id) + "&tab=ledger");
-  ["ERD record", "policy_transaction · new", pick.active.id + "-T" + pick.active.termNumber, pick.active.id + "-V"].forEach(function (needle) {
+  ["Recorded as", "New business", pick.active.id + "-T" + pick.active.termNumber, pick.active.id + "-V"].forEach(function (needle) {
     if (ledgerTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  ledger tab missing \"" + needle + "\""); }
     else console.log("  PASS  ledger tab shows \"" + needle + "\"");
   });
@@ -2155,27 +2155,62 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     return pol ? { p: pol, h: pol.history.find(function (h) { return h.type === type && h.status === "Pending"; }) } : null;
   }
   var screens = [
-    ["issue-decision", "?policy=" + encodeURIComponent(pick.bound.id), ["Bind request", "BRQ-" + pick.bound.id, "Quote bound", "Pre-bind subjectivities met or waived", "policy_transaction · new"]],
+    ["issue-decision", "?policy=" + encodeURIComponent(pick.bound.id), ["Bind request", "BRQ-" + pick.bound.id, "Quote bound", "Pre-bind subjectivities met or waived", "new business"]],
     ["underwriting-decision", "?policy=" + encodeURIComponent(pick.submission.id), ["QTE-" + pick.submission.id, "Revise the quote"]],
-    ["workbench", "", ["ERD record", "policy_transaction · new"]],
-    ["approvals", "", ["ERD record", "policy_transaction"]],
+    ["workbench", "", ["Term", "-T1"]],
+    ["approvals", "", ["Requested by"]],
     ["registry", "", ["Policy term", "Version in force", "-T1"]],
     ["customers", "", ["Party ID", "PTY-"]],
-    ["domain-model", "", ["Veridex v4.9 ERD", "policy_transaction · endorse + policy_endorsement"]],
+    ["domain-model", "", ["Recorded as", "Endorsement, with its change type and the new version"]],
   ];
   var ren = pendingOf("Renewal"), endo = pendingOf("Endorsement"), canc = pendingOf("Cancellation"), rein = pendingOf("Reinstatement"), trf = pendingOf("Transfer");
   if (ren) screens.push(["renewal-decision", "?policy=" + encodeURIComponent(ren.p.id) + "&txn=" + ren.h.id, ["Renewal case", "RNC-" + ren.h.id, "Expiring term", "Renewal quote"]]);
-  if (endo) screens.push(["endorsement-decision", "?policy=" + encodeURIComponent(endo.p.id) + "&txn=" + endo.h.id, ["policy_transaction · endorse"]]);
-  if (canc) screens.push(["cancellation-decision", "?policy=" + encodeURIComponent(canc.p.id) + "&txn=" + canc.h.id, ["Net refund", "Cover after approval", "policy_transaction · cancel"]]);
+  if (endo) screens.push(["endorsement-decision", "?policy=" + encodeURIComponent(endo.p.id) + "&txn=" + endo.h.id, ["Effective", "Transaction"]]);
+  if (canc) screens.push(["cancellation-decision", "?policy=" + encodeURIComponent(canc.p.id) + "&txn=" + canc.h.id, ["Net refund", "Cover after approval", "Recorded as"]]);
   if (rein) screens.push(["reinstatement-decision", "?policy=" + encodeURIComponent(rein.p.id) + "&txn=" + rein.h.id, ["Cancellation transaction", "Lapse"]]);
-  if (trf) screens.push(["transfer-decision", "?policy=" + encodeURIComponent(trf.p.id) + "&txn=" + trf.h.id, ["policy_transaction · endorse", "PTY-"]]);
+  if (trf) screens.push(["transfer-decision", "?policy=" + encodeURIComponent(trf.p.id) + "&txn=" + trf.h.id, ["Endorsement — change of named insured", "PTY-"]]);
+  /* ERD table names, column names and "ERD"/"Veridex" belong in the data layer and on the Data
+     model reference page only. Every other screen speaks PAS business language. */
+  var DB_TERMS = /\b(policy|quote|renewal|bind|claim)_[a-z_]+\b|\bparty_id\b|\brole_type\b|\bERD\b|Veridex/;
   screens.forEach(function (sc) {
     var txt;
     try { txt = renderText(sc[0], sc[1], "Super Admin"); }
     catch (e) { fails++; console.log("  FAIL  " + sc[0] + " threw: " + e.message); return; }
     var missing = sc[2].filter(function (n) { return txt.indexOf(n) === -1; });
-    if (missing.length) { fails++; console.log("  FAIL  " + sc[0] + " missing ERD wording: " + missing.join(" | ")); }
-    else console.log("  PASS  " + sc[0] + " shows its ERD records (" + sc[2].length + " checks)");
+    var leak = txt.match(DB_TERMS);
+    if (missing.length) { fails++; console.log("  FAIL  " + sc[0] + " missing: " + missing.join(" | ")); }
+    else if (leak) { fails++; console.log("  FAIL  " + sc[0] + " shows a database name on screen: \"" + leak[0] + "\""); }
+    else console.log("  PASS  " + sc[0] + " links its records in business language (" + sc[2].length + " checks, no database names)");
+  });
+  /* Every page in the suite's page list, at its default state. The technical reference pages
+     (Data model, API reference, Architecture) document the schema and are exempt. */
+  var TECHNICAL = { "data-model": 1, "api-reference": 1, "architecture": 1 };
+  PAGES.forEach(function (pg) {
+    if (TECHNICAL[pg[0]]) return;
+    var t;
+    try { t = renderText(pg[0], pg[2] || "", "Super Admin"); } catch (e) { return; }
+    var m = t.match(DB_TERMS);
+    if (m) { fails++; console.log("  FAIL  " + pg[0] + " shows a database name on screen: \"" + m[0] + "\""); }
+  });
+  var extra = [["issue", ""], ["advanced-admin", ""], ["documents", ""], ["servicing", ""],
+    ["customers", "?customer=" + encodeURIComponent(pick.active.holder)], ["brokers", "?broker=" + encodeURIComponent(pick.active.producer)]];
+  extra.forEach(function (pg) {
+    var t;
+    try { t = renderText(pg[0], pg[1], "Super Admin"); } catch (e) { fails++; console.log("  FAIL  " + pg[0] + " threw: " + e.message); return; }
+    var m = t.match(DB_TERMS);
+    if (m) { fails++; console.log("  FAIL  " + pg[0] + " shows a database name on screen: \"" + m[0] + "\""); }
+  });
+  console.log("  PASS  scanned " + (PAGES.filter(function (pg) { return !TECHNICAL[pg[0]]; }).length + extra.length) + " pages for database names on screen");  Object.keys(pick).forEach(function (kind) {
+    var p = pick[kind];
+    if (!p) return;
+    var leaks = [];
+    tabs.forEach(function (tab) {
+      var t = renderText("policy-detail", "?policy=" + encodeURIComponent(p.id) + "&tab=" + tab);
+      var m = t.match(DB_TERMS);
+      if (m) leaks.push(tab + ": " + m[0]);
+    });
+    if (leaks.length) { fails++; console.log("  FAIL  " + kind + " policy shows database names on screen — " + leaks.join("; ")); }
+    else console.log("  PASS  no database names on any policy-detail tab for a " + kind + " policy");
   });
   ["renewal-decision", "endorsement-decision", "cancellation-decision", "reinstatement-decision", "transfer-decision"].forEach(function (pg) {
     if (!screens.some(function (sc) { return sc[0] === pg; })) console.log("  NOTE  no pending request in the seed to render " + pg);

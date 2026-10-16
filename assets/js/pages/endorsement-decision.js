@@ -68,9 +68,9 @@
     left.push(ui.kv({ k: "Change type", v: h.meta.changeType, what: "What is being altered." }));
     left.push(ui.kv({ k: "Materiality", v: h.meta.materiality, what: "Material changes alter the risk and need sign-off.", rule: "Material endorsements are never auto-applied." }));
     left.push(ui.kv({ k: "Requested", v: PAS.fmtDate(h.date), what: "Business date the change was requested." }));
-    left.push(ui.kv({ k: "Transaction", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode("#" + h.seq), ui.erdRef("policy_transaction · endorse", PAS.recordsHref(p.id, "policy_transaction"), "transaction_reason_code " + PAS.erdReasonCodeOf(h))]), what: "Position in the policy ledger, and its ERD record (policy_transaction with a policy_endorsement detail row)." }));
+    left.push(ui.kv({ k: "Transaction", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode("#" + h.seq), ui.erdRef("Endorsement", PAS.recordsHref(p.id, "policy_endorsement"), "Reason: " + PAS.displayValue(PAS.erdReasonCodeOf(h)))]), what: "Position in the policy ledger." }));
     var effDate = (h.meta && h.meta.effectiveDate) || h.date;
-    left.push(ui.kv({ k: "Effective", v: PAS.fmtDate(effDate), what: "The date the change applies from — the new policy_version starts here." }));
+    left.push(ui.kv({ k: "Effective", v: PAS.fmtDate(effDate), what: "The date the change applies from — the new policy version starts here." }));
     left.push(ui.h("div", { class: "mt-13" }, ui.callout("warn", h.detail)));
     /* Out of sequence: approving splits the version this date falls in and supersedes every later
        version in the term, re-recording each with this change applied. Show exactly which. */

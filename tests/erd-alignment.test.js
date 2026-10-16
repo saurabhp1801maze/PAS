@@ -412,10 +412,13 @@ check("by default a decline is the insurer non-renewing", rn3Dec && rn3Dec[3] ==
 console.log("\n=== every screen's shared helpers ===");
 var lp = P.getPolicies().find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Issuance"; }); });
 var issueRow = lp.history.find(function (h) { return h.type === "Issuance"; });
-var chip = P.erdTxnChip(lp, issueRow);
-check("an issuance is policy_transaction · new", chip && chip.label === "policy_transaction · new" && /tab=records#pas-policy_transaction$/.test(chip.href));
+check("an issuance is stored as policy_transaction, type new", P.erdTableOfTxn(lp, issueRow) === "policy_transaction" && P.erdTxnTypeOf(lp, issueRow) === "new");
+check("and shown on screen as New business", P.recordedAsLabel(lp, issueRow) === "New business");
+check("records links point at the policy's records tab", /policy-detail\.html\?policy=.*&tab=records#pas-policy_version$/.test(P.recordsHref(lp.id, "policy_version")));
+check("stored codes display as business words", P.displayValue("within_authority") === "Within authority" && P.displayValue("insured_declined_offer") === "Insured declined offer" && P.displayValue("holder") === "Named insured" && P.displayValue("sumInsured") === "Sum insured" && P.displayValue("POL-2026-0001-V2") === "POL-2026-0001-V2" && P.displayValue("$1,200") === "$1,200");
+check("column names display as business words", P.displayHeader("policy_version_id", false) === "Version" && P.displayHeader("policy_condition_id", true) === "ID" && P.displayHeader("is_out_of_sequence", false) === "Out of sequence");
 var subRow = lp.history.find(function (h) { return h.type === "Submission"; });
-if (subRow) check("a submission row belongs to submission, not policy_transaction", P.erdTxnChip(lp, subRow).label === "submission");
+if (subRow) check("a submission row is stored as submission, not policy_transaction", P.erdTableOfTxn(lp, subRow) === "submission" && P.recordedAsLabel(lp, subRow) === null);
 var inTerm = P.getPolicies().find(function (p) { return p.status === "Active" && p.effectiveDate <= today && today < p.expirationDate; });
 var cvIn = P.currentVersion(inTerm);
 check("inside the term, the current version is the one in force today", cvIn && cvIn.effectiveFrom <= today && today < cvIn.effectiveTo);

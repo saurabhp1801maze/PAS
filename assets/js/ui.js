@@ -960,10 +960,10 @@
   function erdRefRow(p) {
     var row = h("div", { class: "erd-ref-row" });
     if (!PAS.termIdOf) return row;
-    row.appendChild(erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term"), "policy_term — the live term"));
+    row.appendChild(erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term"), "Current term"));
     var v = PAS.currentVersion && PAS.currentVersion(p);
-    if (v) row.appendChild(erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version"), "policy_version in force today"));
-    if (PAS.partyIdOf && p.holder) row.appendChild(erdRef(PAS.partyIdOf(p.holder), PAS.recordsHref(p.id, "policy_party"), "party — the named insured"));
+    if (v) row.appendChild(erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version"), "Policy version in force today"));
+    if (PAS.partyIdOf && p.holder) row.appendChild(erdRef(PAS.partyIdOf(p.holder), PAS.recordsHref(p.id, "policy_party"), "Named insured's party ID"));
     return row;
   }
 

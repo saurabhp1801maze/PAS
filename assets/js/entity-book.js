@@ -270,7 +270,7 @@
 
       var columns = [
         { key: "name", label: ui_capitalize(opts.singularLower), locked: true, sortValue: function (r) { return r.name.toLowerCase(); }, cell: function (r) { return ui.cellName(r.name); } },
-        { key: "partyId", label: "Party ID", what: "The ERD's party_id — the same id on every policy this name appears on.", sortValue: function (r) { return PAS.partyIdOf(r.name); }, cell: function (r) { return ui.erdRef(PAS.partyIdOf(r.name), null, "party_id"); } },
+        { key: "partyId", label: "Party ID", what: "The same ID on every policy this name appears on.", sortValue: function (r) { return PAS.partyIdOf(r.name); }, cell: function (r) { return ui.erdRef(PAS.partyIdOf(r.name), null, "Party ID"); } },
       ];
       if (opts.typeMap) columns.push({ key: "type", label: "Type", sortValue: function (r) { return r.type; }, cell: function (r) { return r.type ? ui.pill(r.type === "Individual" ? "blue" : r.type === "Direct" ? "gray" : "indigo", r.type) : "—"; } });
       columns.push(
@@ -451,8 +451,8 @@
       var partyRow = PAS.partyRegistry ? PAS.partyRegistry().find(function (r) { return r.partyId === PAS.partyIdOf(name); }) : null;
       if (partyRow) {
         var refs = ui.h("div", { class: "erd-ref-row mb-10" });
-        refs.appendChild(ui.erdRef(partyRow.partyId, null, "party_id — the same id on every policy this party appears on"));
-        partyRow.roles.forEach(function (r) { refs.appendChild(ui.pill("gray", r.replace(/_/g, " "))); });
+        refs.appendChild(ui.erdRef(partyRow.partyId, null, "Party ID — the same on every policy this party appears on"));
+        partyRow.roles.forEach(function (r) { refs.appendChild(ui.pill("gray", PAS.displayValue(r))); });
         refs.appendChild(ui.h("span", { class: "field-hint" }, "on " + partyRow.policyIds.length + " polic" + (partyRow.policyIds.length === 1 ? "y" : "ies") + " in the book"));
         page.appendChild(refs);
       }

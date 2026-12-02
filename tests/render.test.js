@@ -745,8 +745,10 @@ console.log("\n  role-based dashboards (default = Super Admin, no role stored)")
   var realInForcePremium = activePolicies.reduce(function (s, p) { return s + p.premium; }, 0);
   var cornerstonePolicies = allPolicies.filter(function (p) { return p.mga === "Vikas & Co"; });
   var cornerstonePremium = cornerstonePolicies.filter(function (p) { return p.status === "Active"; }).reduce(function (s, p) { return s + p.premium; }, 0);
-  if (cornerstonePolicies.length !== allPolicies.length) { fails++; console.log("  FAIL  Vikas & Co should be every policy's MGA (only one facility exists) but shows " + cornerstonePolicies.length + " of " + allPolicies.length); }
-  else console.log("  PASS  Vikas & Co is the MGA on all " + cornerstonePolicies.length + " policies");
+  /* A policy written direct with the carrier has no MGA (mga null); every other one is Vikas & Co's. */
+  var withMga = allPolicies.filter(function (p) { return p.mga; });
+  if (cornerstonePolicies.length !== withMga.length) { fails++; console.log("  FAIL  Vikas & Co should be the MGA on every policy that has one (only one facility exists) but shows " + cornerstonePolicies.length + " of " + withMga.length); }
+  else console.log("  PASS  Vikas & Co is the MGA on all " + cornerstonePolicies.length + " policies that have an MGA (" + (allPolicies.length - withMga.length) + " written direct with the carrier)");
   var mgaDom = renderDom("dashboard", "", "MGA");
   var mgaKpiValues = mgaDom.querySelectorAll(".kpi-value");
   var mgaPremiumShown = Array.prototype.some.call(mgaKpiValues, function (el) { return el.textContent === PAS2.moneyShort(cornerstonePremium); });
@@ -775,7 +777,7 @@ console.log("\n  role-based dashboards (default = Super Admin, no role stored)")
      exactly one row (themselves); the MGA/Carrier/Customer pages show only the distinct partners
      that actually appear among Arora & Sons' own policies. */
   var apexPolicies = allPolicies.filter(function (p) { return p.producer === "Arora & Sons"; });
-  var apexMgaCount = new Set(apexPolicies.map(function (p) { return p.mga; })).size;
+  var apexMgaCount = new Set(apexPolicies.filter(function (p) { return p.mga; }).map(function (p) { return p.mga; })).size;
   var apexCarrierCount = new Set(apexPolicies.map(function (p) { return p.carrier; })).size;
   var apexHolderCount = new Set(apexPolicies.map(function (p) { return p.holder; })).size;
 
@@ -1067,7 +1069,10 @@ console.log("\n  coverage-wise breakdown: line items reconcile exactly to the po
     var breakdown = PAS7.coverageBreakdown(p);
     if (breakdown.length === 0) return; // no template for this product — not tested here
     var sumOfLines = breakdown.reduce(function (s, c) { return s + c.premium; }, 0);
-    if (sumOfLines !== p.premium) mismatches.push(p.id + " sums to " + sumOfLines + ", premium is " + p.premium);
+    /* An imported quote's premium also carries its fees and taxes, which are charges, not cover. */
+    var q = p.quote && p.quote.quote;
+    var charges = q ? (q.fees || []).reduce(function (s, f) { return s + (f.amt || 0); }, 0) + (q.tax || 0) + (q.countyTax || 0) : 0;
+    if (sumOfLines + charges !== p.premium) mismatches.push(p.id + " sums to " + sumOfLines + (charges ? " + " + charges + " charges" : "") + ", premium is " + p.premium);
   });
   var withTemplate = book7.filter(function (p) { return PAS7.coverageBreakdown(p).length > 0; }).length;
   if (mismatches.length > 0) { fails++; console.log("  FAIL  " + mismatches.length + " polic(ies) whose coverage line items don't sum to their own premium: " + mismatches.join(", ")); }

@@ -54792,5 +54792,1911 @@ window.PAS_SEED_POLICIES = [
         }
       }
     ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S01A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-02-01",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S01B",
+        "name": "Certificate of insurance",
+        "version": 1,
+        "generatedAt": "2026-02-01",
+        "type": "Certificate"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S01A",
+        "seq": 1,
+        "date": "2026-02-01",
+        "recordedAt": "2026-02-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S01B",
+        "seq": 2,
+        "date": "2026-05-10",
+        "recordedAt": "2026-05-10T09:30:00.000Z",
+        "type": "Endorsement",
+        "title": "Endorsement applied: Limit change",
+        "detail": "Building limit raised after a valuation update.",
+        "user": "Broker portal",
+        "status": "Completed",
+        "meta": {
+          "changeType": "Limit change",
+          "materiality": "Minor",
+          "premiumImpact": 400,
+          "initiatedBy": "Broker/Producer",
+          "channel": "Broker portal",
+          "submittedOn": "2026-05-08",
+          "requestNote": "Raise the building limit following the April valuation.",
+          "limitChange": {
+            "coverage": "Building limit",
+            "from": "$2,000,000",
+            "to": "$2,400,000"
+          }
+        }
+      },
+      {
+        "id": "TXN-S01C",
+        "seq": 3,
+        "date": "2026-04-01",
+        "recordedAt": "2026-06-12T09:30:00.000Z",
+        "type": "Endorsement",
+        "title": "Endorsement applied: Coverage change (out of sequence)",
+        "detail": "New CNC machinery covered from 1 April. Effective before the May limit change, so the May version was rebuilt on top of it. OUT-OF-SEQUENCE.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "changeType": "Coverage change",
+          "materiality": "Minor",
+          "premiumImpact": 250,
+          "initiatedBy": "Broker/Producer",
+          "channel": "Broker portal",
+          "submittedOn": "2026-06-12",
+          "effectiveDate": "2026-04-01",
+          "outOfSequence": true,
+          "requestNote": "Machinery delivered on 1 April was never added. Please backdate cover to the delivery date.",
+          "coverageChange": {
+            "coverage": "Machinery and equipment",
+            "action": "Add",
+            "limit": "$180,000",
+            "deductible": "$2,500"
+          },
+          "decisionHistory": [
+            {
+              "at": "2026-06-15T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "Delivery note confirms 1 April. Backdated change approved; later versions rebuilt."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-06-15T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "Delivery note confirms 1 April. Backdated change approved; later versions rebuilt."
+          }
+        },
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08801",
+    "holder": "Calloway Precision Tools Inc.",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-02-01",
+    "expirationDate": "2027-02-01",
+    "premium": 18650,
+    "state": "Ohio",
+    "sumInsured": "$2,400,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S02A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-01-15",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S02A",
+        "seq": 1,
+        "date": "2026-01-15",
+        "recordedAt": "2026-01-15T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S02B",
+        "seq": 2,
+        "date": "2026-07-01",
+        "recordedAt": "2026-06-24T09:30:00.000Z",
+        "type": "Endorsement",
+        "title": "Endorsement declined",
+        "detail": "Request to add a short-term rental use was declined. Policy unchanged.",
+        "user": "L. Haddad",
+        "status": "Rejected",
+        "meta": {
+          "changeType": "Coverage change",
+          "materiality": "Material",
+          "premiumImpact": 640,
+          "initiatedBy": "Insured",
+          "channel": "Self-service portal",
+          "submittedOn": "2026-06-24",
+          "requestNote": "I'm starting to rent the basement on a short-term rental site from July. Please add cover.",
+          "coverageChange": {
+            "coverage": "Home-sharing liability",
+            "action": "Add",
+            "limit": "$500,000",
+            "deductible": "$1,000"
+          },
+          "decisionHistory": [
+            {
+              "at": "2026-06-27T14:10:00.000Z",
+              "user": "L. Haddad",
+              "action": "Reject",
+              "comment": "Short-term rental use is outside the home owners appetite. Referred the insured to a landlord product."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-06-27T14:10:00.000Z",
+            "user": "L. Haddad",
+            "action": "Reject",
+            "comment": "Short-term rental use is outside the home owners appetite. Referred the insured to a landlord product."
+          }
+        },
+        "approvedBy": "L. Haddad"
+      }
+    ],
+    "id": "POL-2026-08802",
+    "holder": "Marisol Ventura",
+    "product": "Home Owners",
+    "status": "Active",
+    "effectiveDate": "2026-01-15",
+    "expirationDate": "2027-01-15",
+    "premium": 2340,
+    "state": "Oregon",
+    "sumInsured": "$310,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S03A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-09-30",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S03A",
+        "seq": 1,
+        "date": "2025-09-30",
+        "recordedAt": "2025-09-30T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S03B",
+        "seq": 2,
+        "date": "2026-08-01",
+        "recordedAt": "2026-08-01T09:30:00.000Z",
+        "type": "Renewal",
+        "title": "Renewal notice sent",
+        "detail": "Renewal notice sent to the customer (Desmond Achebe), the underwriter (J. Coleman), and the M. Ferreira (Renewal Operations Lead).",
+        "user": "M. Ferreira (Renewal Operations Lead)",
+        "status": "Completed",
+        "meta": {
+          "noteOnly": true,
+          "renewalNotice": true,
+          "recipients": {
+            "customer": "Desmond Achebe",
+            "underwriter": "J. Coleman",
+            "lead": "M. Ferreira (Renewal Operations Lead)"
+          }
+        }
+      },
+      {
+        "id": "TXN-S03C",
+        "seq": 3,
+        "date": "2026-09-30",
+        "recordedAt": "2026-08-01T09:45:00.000Z",
+        "type": "Renewal",
+        "title": "Renewal requested — awaiting decision",
+        "detail": "Requested by System via Renewal reminder job. \"Term ends 30 September; offer sent 1 August.\"",
+        "user": "Renewal reminder job",
+        "status": "Pending",
+        "meta": {
+          "initiatedBy": "System",
+          "channel": "Renewal reminder job",
+          "submittedOn": "2026-08-01",
+          "requestNote": "Term ends 30 September; offer sent 1 August."
+        }
+      }
+    ],
+    "id": "POL-2026-08803",
+    "holder": "Desmond Achebe",
+    "product": "Comprehensive Auto",
+    "status": "Active",
+    "effectiveDate": "2025-09-30",
+    "expirationDate": "2026-09-30",
+    "premium": 1860,
+    "state": "Georgia",
+    "sumInsured": "$45,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S04A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-08-01",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S04A",
+        "seq": 1,
+        "date": "2025-08-01",
+        "recordedAt": "2025-08-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S04B",
+        "seq": 2,
+        "date": "2026-06-02",
+        "recordedAt": "2026-06-02T09:30:00.000Z",
+        "type": "Renewal",
+        "title": "Renewal notice sent",
+        "detail": "Renewal notice sent to the customer (Brightwater Bakery LLC), the underwriter (J. Coleman), and the M. Ferreira (Renewal Operations Lead).",
+        "user": "M. Ferreira (Renewal Operations Lead)",
+        "status": "Completed",
+        "meta": {
+          "noteOnly": true,
+          "renewalNotice": true,
+          "recipients": {
+            "customer": "Brightwater Bakery LLC",
+            "underwriter": "J. Coleman",
+            "lead": "M. Ferreira (Renewal Operations Lead)"
+          }
+        }
+      },
+      {
+        "id": "TXN-S04C",
+        "seq": 3,
+        "date": "2026-08-01",
+        "recordedAt": "2026-06-02T09:45:00.000Z",
+        "type": "Renewal",
+        "title": "Renewal offer declined by insured",
+        "detail": "Renewal offer declined by the insured. Cover ends at expiry. Insured has moved to a package policy with another carrier.",
+        "user": "M. Ferreira (Renewal Operations Lead)",
+        "status": "Rejected",
+        "meta": {
+          "previousPremium": 9420,
+          "declinedBy": "insured",
+          "initiatedBy": "Insured",
+          "channel": "Email",
+          "submittedOn": "2026-06-02",
+          "decisionHistory": [
+            {
+              "at": "2026-07-20T14:10:00.000Z",
+              "user": "M. Ferreira (Renewal Operations Lead)",
+              "action": "Reject",
+              "comment": "Insured declined the offer in writing; placed elsewhere."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-07-20T14:10:00.000Z",
+            "user": "M. Ferreira (Renewal Operations Lead)",
+            "action": "Reject",
+            "comment": "Insured declined the offer in writing; placed elsewhere."
+          }
+        },
+        "approvedBy": "M. Ferreira (Renewal Operations Lead)"
+      }
+    ],
+    "id": "POL-2026-08804",
+    "holder": "Brightwater Bakery LLC",
+    "product": "Commercial Property",
+    "status": "Non-renewed",
+    "effectiveDate": "2025-08-01",
+    "expirationDate": "2026-08-01",
+    "premium": 9420,
+    "state": "Minnesota",
+    "sumInsured": "$1,150,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S05A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-07-01",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S05A",
+        "seq": 1,
+        "date": "2025-07-01",
+        "recordedAt": "2025-07-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S05B",
+        "seq": 2,
+        "date": "2026-08-05",
+        "recordedAt": "2026-07-15T09:30:00.000Z",
+        "type": "Audit",
+        "title": "Audit approved",
+        "detail": "Final premium audit of declared shipments. Audited shipment value $18.4M against $15.2M declared at inception. Approved and applied to the policy record.",
+        "user": "System",
+        "status": "Completed",
+        "meta": {
+          "auditType": "final",
+          "method": "Physical",
+          "premiumDelta": 2100,
+          "initiatedBy": "Underwriter",
+          "channel": "Portfolio audit",
+          "submittedOn": "2026-07-15",
+          "requestNote": "Year-end audit of declared shipment values.",
+          "reportedExposure": "$15,200,000 shipped",
+          "auditedExposure": "$18,400,000 shipped",
+          "decisionHistory": [
+            {
+              "at": "2026-08-05T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "Auditor's figures agree to the bills of lading."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-08-05T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "Auditor's figures agree to the bills of lading."
+          }
+        },
+        "termNumber": 1,
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08805",
+    "holder": "Northgate Freight Forwarders",
+    "product": "Marine Cargo",
+    "status": "Expired",
+    "effectiveDate": "2025-07-01",
+    "expirationDate": "2026-07-01",
+    "premium": 14600,
+    "state": "Washington",
+    "sumInsured": "$750,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S06A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-03-10",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S06A",
+        "seq": 1,
+        "date": "2026-03-10",
+        "recordedAt": "2026-03-10T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S06B",
+        "seq": 2,
+        "date": "2026-06-01",
+        "recordedAt": "2026-06-01T09:30:00.000Z",
+        "type": "Endorsement",
+        "title": "Endorsement applied: Address change",
+        "detail": "Garaging address changed.",
+        "user": "Broker portal",
+        "status": "Reversed",
+        "meta": {
+          "changeType": "Address change",
+          "materiality": "Minor",
+          "premiumImpact": 0,
+          "initiatedBy": "Broker/Producer",
+          "channel": "Broker portal",
+          "submittedOn": "2026-06-01",
+          "requestNote": "Insured moved, update garaging address.",
+          "addressChange": {
+            "from": "1420 W Camelback Rd, Phoenix",
+            "to": "88 E Rio Salado Pkwy, Tempe"
+          }
+        }
+      },
+      {
+        "id": "TXN-S06C",
+        "seq": 3,
+        "date": "2026-06-03",
+        "recordedAt": "2026-06-03T09:30:00.000Z",
+        "type": "Endorsement",
+        "title": "Reversal of Endorsement applied: Address change",
+        "detail": "Compensating reversal of transaction #2. The original row is retained unchanged. Change was keyed on the wrong policy.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "changeType": "Address change",
+          "materiality": "Minor",
+          "premiumImpact": 0,
+          "reversal": true,
+          "initiatedBy": "Underwriter",
+          "channel": "Internal review"
+        },
+        "reversesTransactionId": "TXN-S06B"
+      }
+    ],
+    "id": "POL-2026-08806",
+    "holder": "Yusuf Rahimi",
+    "product": "Comprehensive Auto",
+    "status": "Active",
+    "effectiveDate": "2026-03-10",
+    "expirationDate": "2027-03-10",
+    "premium": 2210,
+    "state": "Arizona",
+    "sumInsured": "$38,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S07A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-02-20",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S07B",
+        "name": "Direct Notice of Cancellation",
+        "version": 1,
+        "generatedAt": "2026-06-30",
+        "type": "DNOC",
+        "transactionId": "TXN-S07B",
+        "deliveryStatus": "Delivered",
+        "deliveredAt": "2026-07-01"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S07A",
+        "seq": 1,
+        "date": "2026-02-20",
+        "recordedAt": "2026-02-20T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S07B",
+        "seq": 2,
+        "date": "2026-07-10",
+        "recordedAt": "2026-06-30T09:30:00.000Z",
+        "type": "Cancellation",
+        "title": "Cancellation approved",
+        "detail": "Approved. Pro-Rata basis, effective 2026-07-10. Refund on file.",
+        "user": "System",
+        "status": "Reversed",
+        "meta": {
+          "reason": "Non-Payment",
+          "initiatedBy": "System",
+          "channel": "Billing non-payment trigger",
+          "submittedOn": "2026-06-30",
+          "requiresDnoc": true,
+          "cancelType": "Pro-Rata",
+          "refund": 1221,
+          "dnocServedOn": "2026-06-30",
+          "decisionHistory": [
+            {
+              "at": "2026-07-10T14:10:00.000Z",
+              "user": "L. Haddad",
+              "action": "Approve",
+              "comment": "Notice period ran with no payment received."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-07-10T14:10:00.000Z",
+            "user": "L. Haddad",
+            "action": "Approve",
+            "comment": "Notice period ran with no payment received."
+          }
+        },
+        "approvedBy": "L. Haddad"
+      },
+      {
+        "id": "TXN-S07C",
+        "seq": 3,
+        "date": "2026-07-14",
+        "recordedAt": "2026-07-14T09:30:00.000Z",
+        "type": "Rescind",
+        "title": "Cancellation rescinded",
+        "detail": "Cancellation txn #2 rescinded within the 7-day window. Overdue premium received on 13 July; cover continues with no gap.",
+        "user": "L. Haddad",
+        "status": "Completed",
+        "meta": {
+          "targetTxnId": "TXN-S07B",
+          "rescindsTxnId": "TXN-S07B",
+          "initiatedBy": "Underwriter",
+          "channel": "Internal review",
+          "requestNote": "Payment cleared 13 July."
+        }
+      }
+    ],
+    "id": "POL-2026-08807",
+    "holder": "Hannah Lindqvist",
+    "product": "Home Owners",
+    "status": "Active",
+    "effectiveDate": "2026-02-20",
+    "expirationDate": "2027-02-20",
+    "premium": 1980,
+    "state": "Colorado",
+    "sumInsured": "$265,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S08A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-04-01",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S08B",
+        "name": "Certificate of insurance",
+        "version": 1,
+        "generatedAt": "2026-04-01",
+        "type": "Certificate"
+      },
+      {
+        "id": "DOC-S08C",
+        "name": "Policy schedule",
+        "version": 2,
+        "generatedAt": "2026-05-06",
+        "type": "Schedule",
+        "transactionId": "TXN-S08B"
+      },
+      {
+        "id": "DOC-S08D",
+        "name": "Certificate of insurance",
+        "version": 2,
+        "generatedAt": "2026-05-06",
+        "type": "Certificate",
+        "transactionId": "TXN-S08B"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S08A",
+        "seq": 1,
+        "date": "2026-04-01",
+        "recordedAt": "2026-04-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S08B",
+        "seq": 2,
+        "date": "2026-05-06",
+        "recordedAt": "2026-05-04T09:30:00.000Z",
+        "type": "Reissue",
+        "title": "Reissue approved",
+        "detail": "Insured's name misspelt as \"Okonkow\" on the schedule and certificate. Corrected documents reissued; cover and premium unchanged. Approved and applied to the policy record.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "targetTxnId": "TXN-S08A",
+          "targetTxnSeq": 1,
+          "initiatedBy": "Broker/Producer",
+          "channel": "Email",
+          "submittedOn": "2026-05-04",
+          "requestNote": "Name is misspelt on the schedule.",
+          "decisionHistory": [
+            {
+              "at": "2026-05-06T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "Typo confirmed against the proposal form."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-05-06T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "Typo confirmed against the proposal form."
+          }
+        },
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08808",
+    "holder": "Okonkwo & Partners Architects",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-04-01",
+    "expirationDate": "2027-04-01",
+    "premium": 11240,
+    "state": "Illinois",
+    "sumInsured": "$1,600,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S09A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-10-01",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S09A",
+        "seq": 1,
+        "date": "2025-10-01",
+        "recordedAt": "2025-10-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S09B",
+        "seq": 2,
+        "date": "2026-06-01",
+        "recordedAt": "2026-05-20T09:30:00.000Z",
+        "type": "Rewrite",
+        "title": "Rewrite approved",
+        "detail": "Moved onto the 2026 property programme with a new wording. Replaced by POL-2026-08810. Approved and applied to the policy record.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "newPolicyId": "POL-2026-08810",
+          "initiatedBy": "Underwriter",
+          "channel": "Internal review",
+          "submittedOn": "2026-05-20",
+          "requestNote": "Rewrite onto the 2026 programme wording.",
+          "decisionHistory": [
+            {
+              "at": "2026-06-01T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "Rewrite approved; unearned premium carried to the new policy."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-06-01T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "Rewrite approved; unearned premium carried to the new policy."
+          }
+        },
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08809",
+    "holder": "Silverline Event Rentals",
+    "product": "Commercial Property",
+    "status": "Expired",
+    "effectiveDate": "2025-10-01",
+    "expirationDate": "2026-10-01",
+    "premium": 7680,
+    "state": "Nevada",
+    "sumInsured": "$900,000",
+    "relatedPolicies": [
+      "POL-2026-08810"
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S10A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-06-01",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S10B",
+        "name": "Certificate of insurance",
+        "version": 1,
+        "generatedAt": "2026-06-01",
+        "type": "Certificate"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S10A",
+        "seq": 1,
+        "date": "2026-06-01",
+        "recordedAt": "2026-06-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued — rewrite of POL-2026-08809",
+        "detail": "New contract issued on the 2026 programme wording. Replaces POL-2026-08809; continuity preserved.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "channel": "Internal review",
+          "previousPolicyId": "POL-2026-08809"
+        }
+      }
+    ],
+    "id": "POL-2026-08810",
+    "holder": "Silverline Event Rentals",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-06-01",
+    "expirationDate": "2027-06-01",
+    "premium": 8150,
+    "state": "Nevada",
+    "sumInsured": "$900,000",
+    "relatedPolicies": [
+      "POL-2026-08809"
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S11A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-01-01",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S11A",
+        "seq": 1,
+        "date": "2026-01-01",
+        "recordedAt": "2026-01-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S11B",
+        "seq": 2,
+        "date": "2026-05-15",
+        "recordedAt": "2026-05-05T09:30:00.000Z",
+        "type": "Split",
+        "title": "Split approved",
+        "detail": "Austin hotel location sold to Bluebonnet Inns LLC and moved onto POL-2026-08812. Approved and applied to the policy record.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "newHolder": "Bluebonnet Inns LLC",
+          "newPolicyId": "POL-2026-08812",
+          "splitPct": 0.4,
+          "premiumDelta": -6240,
+          "initiatedBy": "Broker/Producer",
+          "channel": "Broker portal",
+          "submittedOn": "2026-05-05",
+          "requestNote": "Austin location sold, please split it out for the buyer.",
+          "decisionHistory": [
+            {
+              "at": "2026-05-15T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "Sale contract seen. 40% of premium follows the Austin location."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-05-15T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "Sale contract seen. 40% of premium follows the Austin location."
+          }
+        },
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08811",
+    "holder": "Redfern Hospitality Group",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-01-01",
+    "expirationDate": "2027-01-01",
+    "premium": 9360,
+    "state": "Texas",
+    "sumInsured": "$3,100,000",
+    "relatedPolicies": [
+      "POL-2026-08812"
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S12A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-05-15",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S12A",
+        "seq": 1,
+        "date": "2026-05-15",
+        "recordedAt": "2026-05-15T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued — split from POL-2026-08811",
+        "detail": "Created from the split of POL-2026-08811 for the Austin location. Runs to the parent's expiry.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "channel": "Internal review",
+          "parentPolicyId": "POL-2026-08811"
+        }
+      }
+    ],
+    "id": "POL-2026-08812",
+    "holder": "Bluebonnet Inns LLC",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-05-15",
+    "expirationDate": "2027-01-01",
+    "premium": 6240,
+    "state": "Texas",
+    "sumInsured": "$1,240,000",
+    "relatedPolicies": [
+      "POL-2026-08811"
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S13A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-11-01",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S13B",
+        "name": "Policy schedule",
+        "version": 2,
+        "generatedAt": "2026-07-01",
+        "type": "Schedule",
+        "transactionId": "TXN-S13B"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S13A",
+        "seq": 1,
+        "date": "2025-11-01",
+        "recordedAt": "2025-11-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S13B",
+        "seq": 2,
+        "date": "2026-07-01",
+        "recordedAt": "2026-06-18T09:30:00.000Z",
+        "type": "Merge",
+        "title": "Merge approved",
+        "detail": "Newark warehouse cover moved here from POL-2026-08814. One policy now covers both sites. Approved and applied to the policy record.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "mergePolicyId": "POL-2026-08814",
+          "premiumDelta": 1752,
+          "initiatedBy": "Broker/Producer",
+          "channel": "Broker portal",
+          "submittedOn": "2026-06-18",
+          "requestNote": "Please combine both warehouses under one policy.",
+          "decisionHistory": [
+            {
+              "at": "2026-07-01T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "Same insured, same programme. Unearned premium of the absorbed policy added here."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-07-01T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "Same insured, same programme. Unearned premium of the absorbed policy added here."
+          }
+        },
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08813",
+    "holder": "Harbor Point Logistics LLC",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2025-11-01",
+    "expirationDate": "2026-11-01",
+    "premium": 14552,
+    "state": "New Jersey",
+    "sumInsured": "$2,750,000",
+    "relatedPolicies": [
+      "POL-2026-08814"
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S14A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-11-01",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S14B",
+        "name": "Cancellation notice",
+        "version": 1,
+        "generatedAt": "2026-07-01",
+        "type": "Notice",
+        "transactionId": "TXN-S14B"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S14A",
+        "seq": 1,
+        "date": "2025-11-01",
+        "recordedAt": "2025-11-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S14B",
+        "seq": 2,
+        "date": "2026-07-01",
+        "recordedAt": "2026-06-18T09:30:00.000Z",
+        "type": "Cancellation",
+        "title": "Cancellation approved",
+        "detail": "Approved. Pro-Rata basis, effective 2026-07-01. Cover merged into POL-2026-08813; unearned premium transferred there rather than refunded.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "reason": "Insured Request",
+          "initiatedBy": "MGA",
+          "channel": "MGA portal",
+          "submittedOn": "2026-06-18",
+          "cancelType": "Pro-Rata",
+          "refund": 1752,
+          "mergedInto": "POL-2026-08813",
+          "requestNote": "Insured asked to combine both warehouses; the MGA is closing this policy into POL-2026-08813.",
+          "decisionHistory": [
+            {
+              "at": "2026-07-01T14:10:00.000Z",
+              "user": "R. Okafor",
+              "action": "Approve",
+              "comment": "MGA-initiated, so pro-rata with no penalty: the cover continues on the merged policy."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-07-01T14:10:00.000Z",
+            "user": "R. Okafor",
+            "action": "Approve",
+            "comment": "MGA-initiated, so pro-rata with no penalty: the cover continues on the merged policy."
+          }
+        },
+        "approvedBy": "R. Okafor"
+      }
+    ],
+    "id": "POL-2026-08814",
+    "holder": "Harbor Point Logistics LLC",
+    "product": "Commercial Property",
+    "status": "Cancelled",
+    "effectiveDate": "2025-11-01",
+    "expirationDate": "2026-11-01",
+    "premium": 5200,
+    "state": "New Jersey",
+    "sumInsured": "$950,000",
+    "relatedPolicies": [
+      "POL-2026-08813"
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S15A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-06-15",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S15B",
+        "name": "Certificate of insurance",
+        "version": 1,
+        "generatedAt": "2026-06-15",
+        "type": "Certificate"
+      },
+      {
+        "id": "DOC-S15C",
+        "name": "INV-2026-08815-1",
+        "type": "Invoice",
+        "version": 1,
+        "generatedAt": "2026-06-16",
+        "transactionId": "TXN-S15B",
+        "deliveryStatus": "Delivered",
+        "deliveredAt": "2026-06-16",
+        "invoiceNumber": "INV-2026-08815-1",
+        "termNumber": 1
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S15A",
+        "seq": 1,
+        "date": "2026-06-15",
+        "recordedAt": "2026-06-10T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy created from imported rating quote",
+        "detail": "Imported Commercial Property quote for MI (rating v2026.04). Written direct with the carrier, no MGA.",
+        "user": "PAS Admin",
+        "status": "Completed",
+        "meta": {
+          "source": "quote-import",
+          "ratingVersion": "v2026.04"
+        }
+      },
+      {
+        "id": "TXN-S15B",
+        "seq": 2,
+        "date": "2026-06-16",
+        "recordedAt": "2026-06-16T09:30:00.000Z",
+        "type": "Servicing",
+        "title": "Invoice generated",
+        "detail": "INV-2026-08815-1 generated.",
+        "user": "PAS Admin",
+        "status": "Completed",
+        "meta": {
+          "invoiceNumber": "INV-2026-08815-1",
+          "category": "Billing & Payments"
+        }
+      },
+      {
+        "id": "TXN-S15C",
+        "seq": 3,
+        "date": "2026-06-16",
+        "recordedAt": "2026-06-16T10:05:00.000Z",
+        "type": "Servicing",
+        "title": "Invoice sent to accounts",
+        "detail": "INV-2026-08815-1 emailed to accounts@southlake.internal via SMTP.",
+        "user": "PAS Admin",
+        "status": "Completed",
+        "meta": {
+          "emailTo": "accounts@southlake.internal",
+          "category": "Billing & Payments"
+        }
+      }
+    ],
+    "id": "POL-2026-08815",
+    "holder": "Fairhaven Cold Storage Co.",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-06-15",
+    "expirationDate": "2027-06-15",
+    "premium": 43623,
+    "state": "Michigan",
+    "sumInsured": "$4,200,000",
+    "submittedOn": "2026-06-10",
+    "mga": null,
+    "quote": {
+      "quote": {
+        "lob": "Commercial Property",
+        "state": "MI",
+        "ratingVersion": "v2026.04",
+        "coveragePremium": 41200,
+        "finalPremium": 43623,
+        "discounts": [],
+        "surcharges": [],
+        "fees": [
+          {
+            "name": "Policy fee",
+            "amt": 150
+          },
+          {
+            "name": "Inspection fee",
+            "amt": 275
+          }
+        ],
+        "taxPct": 4.85,
+        "tax": 1998
+      },
+      "coverages": [
+        {
+          "name": "Building",
+          "subtotal": 24600,
+          "factors": []
+        },
+        {
+          "name": "Business personal property",
+          "subtotal": 9800,
+          "factors": []
+        },
+        {
+          "name": "General liability",
+          "subtotal": 6800,
+          "factors": []
+        }
+      ],
+      "issuedQuoteMeta": {
+        "quoteNumber": "QT-PRP-2026-55120-v1.0",
+        "quoteDate": "2026-06-08",
+        "parties": {
+          "carrier": "",
+          "mga": "",
+          "broker": "Arora & Sons",
+          "customer": "Fairhaven Cold Storage Co."
+        }
+      }
+    }
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [],
+    "history": [
+      {
+        "id": "TXN-S16A",
+        "seq": 1,
+        "date": "2026-08-12",
+        "recordedAt": "2026-08-12T09:30:00.000Z",
+        "type": "Submission",
+        "title": "Submission received",
+        "detail": "New home owners risk, Raleigh.",
+        "user": "Apex Brokers",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S16B",
+        "seq": 2,
+        "date": "2026-08-14",
+        "recordedAt": "2026-08-14T09:30:00.000Z",
+        "type": "Underwriting",
+        "title": "Underwriting: Approve",
+        "detail": "Score 78, within agent authority.",
+        "user": "J. Coleman",
+        "status": "Completed",
+        "meta": {
+          "score": 78,
+          "tier": "Within agent authority"
+        }
+      },
+      {
+        "id": "TXN-S16C",
+        "seq": 3,
+        "date": "2026-08-18",
+        "recordedAt": "2026-08-18T09:30:00.000Z",
+        "type": "Bind",
+        "title": "Bound — binder BN-2026-8816",
+        "detail": "Provisional cover from 5 September pending issue. Roof report waived; alarm certificate due after bind.",
+        "user": "J. Coleman",
+        "status": "Completed",
+        "meta": {
+          "binderNumber": "BN-2026-8816"
+        }
+      }
+    ],
+    "id": "POL-2026-08816",
+    "holder": "Tamsin Okoye",
+    "product": "Home Owners",
+    "status": "Bound",
+    "effectiveDate": "2026-09-05",
+    "expirationDate": "2027-09-05",
+    "premium": 2760,
+    "state": "North Carolina",
+    "sumInsured": "$340,000",
+    "submittedOn": "2026-08-12",
+    "binder": {
+      "number": "BN-2026-8816",
+      "boundOn": "2026-08-18",
+      "expiryDate": "2026-09-17",
+      "subjectivities": [
+        {
+          "label": "Signed proposal form",
+          "met": true
+        },
+        {
+          "label": "Roof inspection report",
+          "met": false,
+          "waived": true,
+          "waivedBy": "J. Coleman",
+          "waivedAt": "2026-08-18T11:20:00.000Z",
+          "waiverReason": "Roof replaced in 2025; contractor invoice and warranty seen instead."
+        },
+        {
+          "label": "Monitored alarm certificate",
+          "met": false,
+          "stage": "post_bind",
+          "dueDate": "2026-10-15"
+        },
+        {
+          "label": "Prior insurer's claims history",
+          "met": false
+        }
+      ]
+    }
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S17A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-04-15",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S17B",
+        "name": "Certificate of insurance",
+        "version": 1,
+        "generatedAt": "2026-04-15",
+        "type": "Certificate"
+      },
+      {
+        "id": "DOC-S17C",
+        "name": "Certificate of insurance — First Midwest Bank (mortgagee)",
+        "type": "COI",
+        "version": 1,
+        "generatedAt": "2026-04-20",
+        "transactionId": null,
+        "deliveryStatus": "Delivered",
+        "deliveredAt": "2026-04-20",
+        "certificateHolder": "First Midwest Bank (mortgagee)"
+      },
+      {
+        "id": "DOC-S17D",
+        "name": "Certificate of insurance — City of Joliet (permit authority)",
+        "type": "COI",
+        "version": 1,
+        "generatedAt": "2026-05-03",
+        "transactionId": null,
+        "deliveryStatus": "Generated",
+        "deliveredAt": null,
+        "certificateHolder": "City of Joliet (permit authority)"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S17A",
+        "seq": 1,
+        "date": "2026-03-20",
+        "recordedAt": "2026-03-20T09:30:00.000Z",
+        "type": "Submission",
+        "title": "Submission received",
+        "detail": "Cold storage warehouse, 2 buildings, Joliet.",
+        "user": "Apex Brokers",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S17B",
+        "seq": 2,
+        "date": "2026-03-24",
+        "recordedAt": "2026-03-24T09:30:00.000Z",
+        "type": "Underwriting",
+        "title": "Underwriting: Refer",
+        "detail": "Premium and total insured value above delegated authority. Referred to the senior underwriter.",
+        "user": "J. Coleman",
+        "status": "Completed",
+        "meta": {
+          "tier": "Senior underwriter",
+          "score": 71,
+          "initiatedBy": "Underwriter",
+          "channel": "Internal review",
+          "requestNote": "TIV of $7.8M is above my $5M authority."
+        }
+      },
+      {
+        "id": "TXN-S17C",
+        "seq": 3,
+        "date": "2026-04-02",
+        "recordedAt": "2026-04-02T09:30:00.000Z",
+        "type": "Underwriting",
+        "title": "Quote revised to version 2",
+        "detail": "Premium $42,300 → $46,500. Ammonia refrigeration loading added after the senior review.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "quoteRevision": {
+            "versionNo": 2,
+            "previousPremium": 42300,
+            "newPremium": 46500,
+            "reason": "Ammonia refrigeration loading added after the senior review."
+          }
+        }
+      },
+      {
+        "id": "TXN-S17D",
+        "seq": 4,
+        "date": "2026-04-08",
+        "recordedAt": "2026-04-08T09:30:00.000Z",
+        "type": "Underwriting",
+        "title": "Underwriting: Approve",
+        "detail": "Approved by senior underwriter at the revised premium.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "score": 74,
+          "tier": "Senior underwriter"
+        }
+      },
+      {
+        "id": "TXN-S17E",
+        "seq": 5,
+        "date": "2026-04-10",
+        "recordedAt": "2026-04-10T09:30:00.000Z",
+        "type": "Bind",
+        "title": "Bound — binder BN-2026-8817",
+        "detail": "Bound on the revised quote. Leak detection survey carried as a post-bind condition.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {
+          "binderNumber": "BN-2026-8817"
+        }
+      },
+      {
+        "id": "TXN-S17F",
+        "seq": 6,
+        "date": "2026-04-15",
+        "recordedAt": "2026-04-15T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "Formal contract issued. Schedule and certificate generated and stored. 1 post-bind subjectivity carried onto the policy as a condition.",
+        "user": "R. Okafor",
+        "status": "Completed",
+        "meta": {}
+      }
+    ],
+    "id": "POL-2026-08817",
+    "holder": "Meridian Cold Chain Partners",
+    "product": "Commercial Property",
+    "status": "Active",
+    "effectiveDate": "2026-04-15",
+    "expirationDate": "2027-04-15",
+    "premium": 46500,
+    "state": "Illinois",
+    "sumInsured": "$7,800,000",
+    "submittedOn": "2026-03-20",
+    "binder": {
+      "number": "BN-2026-8817",
+      "boundOn": "2026-04-10",
+      "expiryDate": "2026-05-10",
+      "subjectivities": [
+        {
+          "label": "Signed proposal form",
+          "met": true
+        },
+        {
+          "label": "Sprinkler maintenance certificate",
+          "met": true
+        },
+        {
+          "label": "Ammonia leak detection survey",
+          "met": false,
+          "stage": "post_bind",
+          "dueDate": "2026-07-31"
+        }
+      ]
+    },
+    "parties": {
+      "namedInsured": "Meridian Cold Chain Partners",
+      "additionalInsureds": [
+        "Lakeshore Industrial REIT (landlord)",
+        "Northfield Foods Inc. (contract tenant)"
+      ],
+      "certificateHolders": [
+        "First Midwest Bank (mortgagee)",
+        "City of Joliet (permit authority)"
+      ]
+    },
+    "conditions": [
+      {
+        "policyConditionId": "POL-2026-08817-C1",
+        "policyTermId": "POL-2026-08817-T1",
+        "sourceQuoteConditionId": "QTE-POL-2026-08817-V1-QC3",
+        "conditionType": "document_requirement",
+        "conditionText": "Ammonia leak detection survey",
+        "dueDate": "2026-07-31",
+        "consequence": "cancellation_review",
+        "evidence": "Survey by Midwest Refrigeration Safety, 22 July 2026, no findings.",
+        "verifiedBy": "R. Okafor",
+        "satisfiedAt": "2026-07-24T15:00:00.000Z",
+        "waivedBy": null,
+        "waivedAt": null,
+        "waiverReason": null,
+        "status": "satisfied",
+        "createdAt": "2026-04-15T09:30:00.000Z",
+        "createdBy": "System",
+        "carriedAtIssue": true
+      },
+      {
+        "policyConditionId": "POL-2026-08817-C2",
+        "policyTermId": "POL-2026-08817-T1",
+        "sourceQuoteConditionId": null,
+        "conditionType": "risk_improvement",
+        "conditionText": "Replace the dock-door seals on loading bays 3 to 6",
+        "dueDate": "2026-10-31",
+        "consequence": "surcharge",
+        "evidence": null,
+        "verifiedBy": null,
+        "satisfiedAt": null,
+        "waivedBy": null,
+        "waivedAt": null,
+        "waiverReason": null,
+        "status": "open",
+        "createdAt": "2026-05-02T09:30:00.000Z",
+        "createdBy": "R. Okafor"
+      },
+      {
+        "policyConditionId": "POL-2026-08817-C3",
+        "policyTermId": "POL-2026-08817-T1",
+        "sourceQuoteConditionId": null,
+        "conditionType": "warranty",
+        "conditionText": "Night-time security guard on site from 22:00 to 06:00",
+        "dueDate": "2026-05-15",
+        "consequence": "endorsement",
+        "evidence": null,
+        "verifiedBy": null,
+        "satisfiedAt": null,
+        "waivedBy": "R. Okafor",
+        "waivedAt": "2026-05-20T10:30:00.000Z",
+        "waiverReason": "Monitored CCTV with police response installed instead; accepted as equivalent.",
+        "status": "waived",
+        "createdAt": "2026-04-15T09:30:00.000Z",
+        "createdBy": "R. Okafor"
+      },
+      {
+        "policyConditionId": "POL-2026-08817-C4",
+        "policyTermId": "POL-2026-08817-T1",
+        "sourceQuoteConditionId": null,
+        "conditionType": "document_requirement",
+        "conditionText": "Annual electrical thermographic survey",
+        "dueDate": "2026-07-15",
+        "consequence": "cancellation_review",
+        "evidence": "Survey not received by the due date; broker chased twice.",
+        "verifiedBy": "R. Okafor",
+        "satisfiedAt": null,
+        "waivedBy": null,
+        "waivedAt": null,
+        "waiverReason": null,
+        "status": "breached",
+        "createdAt": "2026-04-15T09:30:00.000Z",
+        "createdBy": "R. Okafor"
+      }
+    ]
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [],
+    "history": [
+      {
+        "id": "TXN-S18A",
+        "seq": 1,
+        "date": "2026-08-04",
+        "recordedAt": "2026-08-04T09:30:00.000Z",
+        "type": "Submission",
+        "title": "Submission received",
+        "detail": "Winery and barrel store, 3 buildings, Sonoma County.",
+        "user": "Apex Brokers",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S18B",
+        "seq": 2,
+        "date": "2026-08-11",
+        "recordedAt": "2026-08-11T09:30:00.000Z",
+        "type": "Underwriting",
+        "title": "Quote revised to version 2",
+        "detail": "Premium $18,900 → $21,400. Wildfire loading applied after the defensible-space survey.",
+        "user": "J. Coleman",
+        "status": "Completed",
+        "meta": {
+          "quoteRevision": {
+            "versionNo": 2,
+            "previousPremium": 18900,
+            "newPremium": 21400,
+            "reason": "Wildfire loading applied after the defensible-space survey."
+          }
+        }
+      },
+      {
+        "id": "TXN-S18C",
+        "seq": 3,
+        "date": "2026-08-13",
+        "recordedAt": "2026-08-13T09:30:00.000Z",
+        "type": "Underwriting",
+        "title": "Referred to senior underwriter",
+        "detail": "Wildfire zone and premium above delegated authority.",
+        "user": "J. Coleman",
+        "status": "Pending",
+        "meta": {
+          "tier": "Senior underwriter",
+          "initiatedBy": "Underwriter",
+          "channel": "Internal review",
+          "submittedOn": "2026-08-13",
+          "requestNote": "Tier 3 wildfire zone; needs senior sign-off on the revised quote."
+        }
+      }
+    ],
+    "id": "SUB-2026-0881",
+    "holder": "Garnet Ridge Vineyards",
+    "product": "Commercial Property",
+    "status": "Referred",
+    "effectiveDate": "2026-09-15",
+    "expirationDate": "2027-09-15",
+    "premium": 21400,
+    "state": "California",
+    "sumInsured": "$3,600,000",
+    "submittedOn": "2026-08-04"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S19A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-05-01",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S19A",
+        "seq": 1,
+        "date": "2026-05-01",
+        "recordedAt": "2026-05-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker",
+          "writtenDirect": true
+        }
+      }
+    ],
+    "id": "POL-2026-08818",
+    "holder": "Rosalind Park",
+    "product": "Home Owners",
+    "status": "Active",
+    "effectiveDate": "2026-05-01",
+    "expirationDate": "2027-05-01",
+    "premium": 1720,
+    "state": "Maine",
+    "sumInsured": "$205,000",
+    "mga": null
+  },
+  {
+    "termNumber": 2,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S20A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2025-03-01",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S20B",
+        "name": "Policy schedule",
+        "version": 2,
+        "generatedAt": "2026-03-01",
+        "type": "Schedule"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S20A",
+        "seq": 1,
+        "date": "2025-03-01",
+        "recordedAt": "2025-03-01T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S20B",
+        "seq": 2,
+        "date": "2026-03-01",
+        "recordedAt": "2026-03-01T09:30:00.000Z",
+        "type": "Renewal",
+        "title": "Renewed into term 2",
+        "detail": "Re-underwritten after the November collision claim. Premium loaded.",
+        "user": "System",
+        "status": "Completed",
+        "meta": {
+          "previousPremium": 2150,
+          "newPremium": 2640,
+          "decisionHistory": [
+            {
+              "at": "2026-02-10T14:10:00.000Z",
+              "user": "J. Coleman",
+              "action": "Approve",
+              "comment": "Renewed with a claims loading."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-02-10T14:10:00.000Z",
+            "user": "J. Coleman",
+            "action": "Approve",
+            "comment": "Renewed with a claims loading."
+          }
+        }
+      }
+    ],
+    "id": "POL-2026-08819",
+    "holder": "Imani Castellanos",
+    "product": "Comprehensive Auto",
+    "status": "Active",
+    "effectiveDate": "2026-03-01",
+    "expirationDate": "2027-03-01",
+    "premium": 2640,
+    "state": "Florida",
+    "sumInsured": "$52,000"
+  },
+  {
+    "termNumber": 1,
+    "producer": "Apex Insurance Brokers",
+    "documents": [
+      {
+        "id": "DOC-S21A",
+        "name": "Policy schedule",
+        "version": 1,
+        "generatedAt": "2026-01-10",
+        "type": "Schedule"
+      },
+      {
+        "id": "DOC-S21B",
+        "name": "Direct Notice of Cancellation",
+        "version": 1,
+        "generatedAt": "2026-06-20",
+        "type": "DNOC",
+        "transactionId": "TXN-S21B",
+        "deliveryStatus": "Delivered",
+        "deliveredAt": "2026-06-11"
+      }
+    ],
+    "history": [
+      {
+        "id": "TXN-S21A",
+        "seq": 1,
+        "date": "2026-01-10",
+        "recordedAt": "2026-01-10T09:30:00.000Z",
+        "type": "Issuance",
+        "title": "Policy issued",
+        "detail": "New business bound and issued.",
+        "user": "A. Bennett",
+        "status": "Completed",
+        "meta": {
+          "channel": "Broker"
+        }
+      },
+      {
+        "id": "TXN-S21B",
+        "seq": 2,
+        "date": "2026-06-20",
+        "recordedAt": "2026-06-10T09:30:00.000Z",
+        "type": "Cancellation",
+        "title": "Cancellation approved",
+        "detail": "DNOC notice completed (2026-06-10 → 2026-06-20). Approved. Pro-Rata basis, effective 2026-06-20.",
+        "user": "L. Haddad",
+        "status": "Completed",
+        "meta": {
+          "reason": "Non-Payment",
+          "initiatedBy": "System",
+          "channel": "Billing non-payment trigger",
+          "submittedOn": "2026-06-10",
+          "requiresDnoc": true,
+          "cancelType": "Pro-Rata",
+          "refund": 1744,
+          "dnocServedOn": "2026-06-10",
+          "decisionHistory": [
+            {
+              "at": "2026-06-20T14:10:00.000Z",
+              "user": "L. Haddad",
+              "action": "Approve",
+              "comment": "Ten-day notice ran with no payment."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-06-20T14:10:00.000Z",
+            "user": "L. Haddad",
+            "action": "Approve",
+            "comment": "Ten-day notice ran with no payment."
+          }
+        },
+        "approvedBy": "L. Haddad"
+      },
+      {
+        "id": "TXN-S21C",
+        "seq": 3,
+        "date": "2026-06-20",
+        "recordedAt": "2026-06-21T09:30:00.000Z",
+        "type": "Reinstatement",
+        "title": "Policy reinstated",
+        "detail": "Reinstated with no lapse: payment received the day cover ended, so cover runs on from 20 June. Outstanding premium collected.",
+        "user": "L. Haddad",
+        "status": "Completed",
+        "meta": {
+          "gapDays": 0,
+          "outstanding": 520,
+          "fee": 0,
+          "initiatedBy": "Insured",
+          "channel": "Phone",
+          "submittedOn": "2026-06-21",
+          "requestNote": "Paid in full this morning, please put my cover back.",
+          "decisionHistory": [
+            {
+              "at": "2026-06-22T14:10:00.000Z",
+              "user": "L. Haddad",
+              "action": "Approve",
+              "comment": "Payment cleared; reinstated back to the cancellation date with no gap."
+            }
+          ],
+          "lastDecision": {
+            "at": "2026-06-22T14:10:00.000Z",
+            "user": "L. Haddad",
+            "action": "Approve",
+            "comment": "Payment cleared; reinstated back to the cancellation date with no gap."
+          }
+        },
+        "approvedBy": "L. Haddad"
+      }
+    ],
+    "id": "POL-2026-08820",
+    "holder": "Theo Marchetti",
+    "product": "Comprehensive Auto",
+    "status": "Active",
+    "effectiveDate": "2026-01-10",
+    "expirationDate": "2027-01-10",
+    "premium": 3120,
+    "state": "Pennsylvania",
+    "sumInsured": "$61,000"
   }
 ];

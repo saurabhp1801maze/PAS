@@ -250,7 +250,7 @@
     var current = Number(p.termNumber) || 1;
     var byNumber = {};
     (p.terms || []).forEach(function (t) { if (t && t.termNumber) byNumber[t.termNumber] = t; });
-    var renewals = (p.history || []).filter(function (h) { return h.type === "Renewal" && h.status === "Completed"; })
+    var renewals = (p.history || []).filter(PAS.isCompletedRenewal)
       .sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
     /* renewals[i] moved term (base + i) into term (base + i + 1). */
     var base = current - renewals.length;

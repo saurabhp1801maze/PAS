@@ -205,6 +205,33 @@ These appear in the demo for **integration context** but are **not PAS responsib
 1. **Policy register** → filter and open any policy  
 2. **Transaction workbench** → see every admin action across the book  
 
+### Policies to open for each scenario
+The seeded book (1,108 policies) has every lifecycle scenario on file before anyone acts in the app. Search the Policy register for these:
+
+| Scenario | Policy |
+|---|---|
+| Renewed (term 2) · term 3 | POL-2024-00187 · POL-2026-00988 |
+| Mid-term version change · transfer of named insured | POL-2026-00777 |
+| Out-of-sequence (backdated) endorsement | POL-2026-08801 |
+| Endorsement rejected | POL-2026-08802 |
+| Renewal notice sent, renewal pending | POL-2026-08803 |
+| Renewal declined by the insured · non-renewed by the insurer | POL-2026-08804 · POL-2026-0311 |
+| Premium audit (final, after expiry) | POL-2026-08805 |
+| Reversal of a mistaken endorsement | POL-2026-08806 |
+| Cancellation rescinded | POL-2026-08807 |
+| Correction (schedule reissued) | POL-2026-08808 |
+| Rewrite (old → new) | POL-2026-08809 → POL-2026-08810 |
+| Split (parent → new owner) | POL-2026-08811 → POL-2026-08812 |
+| Merge (absorbed → survivor) | POL-2026-08814 → POL-2026-08813 |
+| Imported rating quote with fees, taxes and a frozen invoice; no MGA | POL-2026-08815 |
+| Binder with a waived and a post-bind subjectivity | POL-2026-08816 |
+| Bind referred outside authority, quote revised, policy conditions (open, satisfied, waived, breached), additional insureds, certificate holders | POL-2026-08817 |
+| Quote revised, still with the senior underwriter | SUB-2026-0881 |
+| Written direct with the carrier (no MGA) | POL-2026-08818 |
+| Claims in two terms | POL-2026-08819 |
+| Cancelled then reinstated with no gap · with a gap | POL-2026-08820 · POL-2026-0423 |
+| Cancellation flat · short-rate · pro-rata | POL-2026-0442 · POL-2026-02233 · POL-2025-09112 |
+
 ---
 
 ## How to run

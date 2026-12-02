@@ -210,9 +210,13 @@
   var EFFECTS = {
     Endorsement: function (s, h) { s.premium = num(s.premium) + num(h.meta && h.meta.premiumImpact); },
     Audit: function (s, h) { s.premium = num(s.premium) + num(h.meta && h.meta.premiumDelta); },
+    Split: function (s, h) { s.premium = num(s.premium) + num(h.meta && h.meta.premiumDelta); },
+    Merge: function (s, h) { s.premium = num(s.premium) + num(h.meta && h.meta.premiumDelta); },
     Transfer: function (s, h) { if (h.meta && h.meta.newHolder) s.holder = h.meta.newHolder; },
     Cancellation: function (s) { s.status = "Cancelled"; },
     Reinstatement: function (s) { s.status = "Active"; },
+    /* A rescinded cancellation puts the policy back in force as if it had never been cancelled. */
+    Rescind: function (s) { if (s.status === "Cancelled") s.status = "Active"; },
   };
   function effectFor(h) {
     if (h.meta && h.meta.reversal) return h.type === "Cancellation" ? EFFECTS.Reinstatement : null;
@@ -222,7 +226,7 @@
   function undo(s, h) {
     if (h.meta && h.meta.reversal) return;
     if (h.type === "Endorsement") s.premium -= num(h.meta && h.meta.premiumImpact);
-    if (h.type === "Audit") s.premium -= num(h.meta && h.meta.premiumDelta);
+    if (h.type === "Audit" || h.type === "Split" || h.type === "Merge") s.premium -= num(h.meta && h.meta.premiumDelta);
     if (h.type === "Transfer" && h.meta && h.meta.previousHolder) s.holder = h.meta.previousHolder;
   }
 
@@ -243,7 +247,7 @@
         statusRows.push({ statusHistoryId: h.id + "-S" + (n++), transactionId: h.id, fromStatus: "Pending", toStatus: finalDecided, changedAt: decidedAt(h), changedBy: h.approvedBy || h.user || null, reason: (h.meta && h.meta.lastDecision && h.meta.lastDecision.comment) || null, backfilled: true });
       }
       if (h.status === "Reversed") {
-        var undoer = (p.history || []).find(function (r) { return r.meta && (r.meta.reversal && r.title === "Reversal of " + h.title || r.meta.targetTxnId === h.id); });
+        var undoer = (p.history || []).find(function (r) { return r.meta && (r.meta.reversal && r.title === "Reversal of " + h.title || targetOf(r) === h.id); });
         statusRows.push({ statusHistoryId: h.id + "-S" + n, transactionId: h.id, fromStatus: "Completed", toStatus: "Reversed", changedAt: undoer ? decidedAt(undoer) : decidedAt(h), changedBy: undoer ? (undoer.approvedBy || undoer.user) : null, reason: null, backfilled: true });
       }
     });
@@ -434,18 +438,21 @@
      The prototype's ledger mixes policy transactions with workflow (submission, underwriting,
      bind, servicing). Only the policy ones map to policy_transaction; the rest belong to other
      ERD tables (bind -> bind_request, servicing -> none). */
+  /* The transaction a row acts on. The Advanced desk records it as targetTxnId; the cancellation
+     rescind (PAS.rescindCancellation) as rescindsTxnId. */
+  function targetOf(h) { return (h.meta && (h.meta.targetTxnId || h.meta.rescindsTxnId)) || null; }
   function erdTxnType(p, h) {
     if (h.meta && h.meta.reversal) return "reverse";
     switch (h.type) {
       case "Issuance": return "new";
-      case "Renewal": return h.status === "Completed" ? "renew" : null;
+      case "Renewal": return PAS.isCompletedRenewal(h) ? "renew" : null;
       case "Endorsement": case "Transfer": case "Split": case "Merge": return "endorse";
       case "Cancellation": case "Lapse": case "Rewrite": return "cancel";
       case "Reinstatement": return "reinstate";
       case "Audit": return "audit";
       case "Reissue": return "correct";
       case "Rescind": {
-        var target = (p.history || []).find(function (t) { return t.id === (h.meta && h.meta.targetTxnId); });
+        var target = (p.history || []).find(function (t) { return t.id === targetOf(h); });
         return target && target.type === "Cancellation" ? "rescind_cancellation" : "reverse";
       }
       default: return null;
@@ -467,7 +474,9 @@
   }
   function reversedTxnId(p, h) {
     if (h.reversesTransactionId) return h.reversesTransactionId;
-    if (h.meta && h.meta.targetTxnId) return h.meta.targetTxnId;
+    /* A correction or rewrite replaces its target (supersedes_transaction_id); it does not reverse it. */
+    if (h.type === "Reissue" || h.type === "Rewrite") return null;
+    if (targetOf(h)) return targetOf(h);
     if (h.meta && h.meta.reversal) {
       var m = /#(\d+)/.exec(h.detail || "");
       var orig = m && (p.history || []).find(function (o) { return o.seq === Number(m[1]); });
@@ -896,8 +905,13 @@
         if (t.transactionType === "new") change = firstTermPremium(p);
         else if (t.transactionType === "renew") change = num(m.newPremium);
         else if (h.type === "Endorsement") change = num(m.premiumImpact);
-        else if (h.type === "Audit") change = num(m.premiumDelta);
+        else if (h.type === "Audit" || h.type === "Split" || h.type === "Merge") change = num(m.premiumDelta);
         else if (h.type === "Cancellation" && !m.reversal) change = -num(m.refund);
+        else if (t.transactionType === "rescind_cancellation") {
+          /* Rescinding gives back what the cancellation took off. */
+          var rescinded = byTxnId[t.reversesTransactionId];
+          change = rescinded && rescinded.meta && rescinded.meta.refund != null ? num(rescinded.meta.refund) : null;
+        }
       }
       row.premiums = [];
       if (change != null) {

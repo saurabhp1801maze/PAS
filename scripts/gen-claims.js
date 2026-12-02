@@ -109,6 +109,13 @@ var PRESERVE = {};
   var incurred = Math.round(p.premium * completedTerms * 1.4);
   PRESERVE[IRONWOOD_ID] = [{ type: "Fire", status: "Closed", reportedOn: "2026-05-02", incurred: incurred, paid: incurred, reserved: 0 }];
 })();
+/* Imani Castellanos (POL-2026-08819) is the scenario policy with claims in two terms: a closed
+   collision in term 1 (the reason its renewal carries a claims loading) and an open theft in
+   term 2. Pinned so a re-run keeps one claim on each side of the renewal. */
+PRESERVE["POL-2026-08819"] = [
+  { type: "Collision", status: "Closed", reportedOn: "2025-11-14", incurred: 4860, paid: 4860, reserved: 0 },
+  { type: "Theft", status: "Open", reportedOn: "2026-07-02", incurred: 6400, paid: 1500, reserved: 4900 },
+];
 
 /* Claims are generated for every policy that has actually been on risk — including cancelled and
    expired ones. Restricting them to Active policies (the previous version) implied a book where

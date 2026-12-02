@@ -63,6 +63,10 @@
 
   PAS.uid = uid; PAS.todayISO = todayISO; PAS.addDays = addDays; PAS.addYears = addYears; PAS.daysBetween = daysBetween;
   PAS.money = money; PAS.moneyShort = moneyShort; PAS.fmtTime = fmtTime; PAS.fmtDate = fmtDate; PAS.CURRENCY = CURRENCY_CODE;
+  /* A renewal that moved the policy into a new term. A "Renewal notice sent" row is also a
+     completed Renewal row on the ledger (PAS.sendRenewalNotice), but it renews nothing. */
+  function isCompletedRenewal(h) { return !!h && h.type === "Renewal" && h.status === "Completed" && !(h.meta && h.meta.renewalNotice); }
+  PAS.isCompletedRenewal = isCompletedRenewal;
 
   /* ---------- reporting-period bucketing ----------
      Shared Monthly/Quarterly/Yearly/All-history/Custom reporting-period math — one implementation
@@ -632,6 +636,7 @@
      ($100,000 × 1.4 = $140,000) rather than being regenerated into a number that would contradict
      the narrative already on file. */
 var CLAIMS_BY_ID = {
+    "POL-2026-08819": [{ type: "Collision", status: "Closed", reportedOn: "2025-11-14", incurred: 4860, paid: 4860, reserved: 0 }, { type: "Theft", status: "Open", reportedOn: "2026-07-02", incurred: 6400, paid: 1500, reserved: 4900 }],
     "POL-2024-09321": [{ type: "Fire", status: "Closed", reportedOn: "2026-05-11", incurred: 157660, paid: 157660, reserved: 0 }],
     "POL-2025-11044": [{ type: "Collision", status: "Closed", reportedOn: "2026-03-03", incurred: 3420, paid: 3420, reserved: 0 }],
     "POL-2025-12200": [{ type: "Water damage", status: "Closed", reportedOn: "2026-05-02", incurred: 8110, paid: 8110, reserved: 0 }],
@@ -1059,7 +1064,7 @@ var CLAIMS_BY_ID = {
      (in which case "current" and "term 1" are the same thing). */
   function premiumEstablishedBy(policy, txn) {
     if (txn.type === "Renewal") return (txn.meta && Number(txn.meta.newPremium)) || 0;
-    var renewals = (policy.history || []).filter(function (h) { return h.type === "Renewal" && h.status === "Completed"; })
+    var renewals = (policy.history || []).filter(isCompletedRenewal)
       .sort(function (a, b) { return a.seq - b.seq; });
     return renewals.length ? Number(renewals[0].meta && renewals[0].meta.previousPremium) || 0 : (Number(policy.premium) || 0);
   }
@@ -1166,7 +1171,7 @@ var CLAIMS_BY_ID = {
       commission += comm;
       if (!isDirect(p)) brokerCommission += comm * BROKER_COMMISSION_SHARE;
       (p.history || []).forEach(function (h) {
-        var isWriteEvent = h.type === "Issuance" ? h.status === "Completed" : (h.type === "Renewal" && h.status === "Completed");
+        var isWriteEvent = h.type === "Issuance" ? h.status === "Completed" : isCompletedRenewal(h);
         if (isWriteEvent && h.date >= fromDate && h.date <= toDate) written += premiumEstablishedBy(p, h);
       });
     });
@@ -1423,9 +1428,17 @@ var CLAIMS_BY_ID = {
      refunds, reinstatement arrears and endorsement premium impacts are scaled too, purely for
      realism — none of them feed PAS.bookFinancials. */
   function scalePolicyPremiums(p) {
+    /* An imported rating quote's figures are the rating engine's own: premium, fees and taxes must
+       keep adding up to its final premium, so a record carrying one is left as it is. */
+    if (p.quote) return p;
     p.premium = scaleMoney(p.premium);
     (p.history || []).forEach(function (h) {
       if (!h.meta) return;
+      if (h.meta.quoteRevision) {
+        h.meta.quoteRevision.previousPremium = scaleMoney(h.meta.quoteRevision.previousPremium);
+        h.meta.quoteRevision.newPremium = scaleMoney(h.meta.quoteRevision.newPremium);
+      }
+      if (h.meta.premiumDelta != null) h.meta.premiumDelta = scaleMoney(h.meta.premiumDelta);
       if (h.type === "Renewal") {
         if (h.meta.previousPremium != null) h.meta.previousPremium = scaleMoney(h.meta.previousPremium);
         if (h.meta.newPremium != null) h.meta.newPremium = scaleMoney(h.meta.newPremium);
@@ -1593,7 +1606,8 @@ var CLAIMS_BY_ID = {
   function seedPolicies() {
     var list = fetchSeedRecords();
     list.forEach(function (p) {
-      p.risk = RISK_PROFILE[p.id] || {}; p.claims = (CLAIMS_BY_ID[p.id] || []).map(scaleClaim); p.carrier = PRODUCT_CARRIER[p.product] || PAS.CARRIERS[0]; p.mga = mgaForPolicy(p);
+      /* "mga": null in the seed marks business written direct with the carrier, with no MGA. */
+      p.risk = RISK_PROFILE[p.id] || {}; p.claims = (CLAIMS_BY_ID[p.id] || []).map(scaleClaim); p.carrier = PRODUCT_CARRIER[p.product] || PAS.CARRIERS[0]; p.mga = p.mga === null ? null : mgaForPolicy(p);
       if (p.producer !== "Direct") p.producer = "Arora & Sons";
       if (!p.documents || !p.documents.length) {
         var docShape = STATUS_DOC[p.status] || ["Policy schedule", "Schedule"];
@@ -1602,8 +1616,19 @@ var CLAIMS_BY_ID = {
       backfillOverdueIssuance(p);
       backfillEndorsementTrail(p);
       seedExtraCancelRequest(p);
+      freezeSeedInvoices(p);
     });
     return list;
+  }
+  /* A seeded invoice is frozen as issued, the same as one generated in the app
+     (PAS.generateInvoice), so later changes to the policy never alter it. */
+  function freezeSeedInvoices(p) {
+    if (!PAS.invoicePayload) return;
+    (p.documents || []).forEach(function (d) {
+      if (d.type !== "Invoice" || d.payload) return;
+      d.payload = PAS.invoicePayload(p, d);
+      d.payload.frozenAt = d.generatedAt + "T12:00:00.000Z";
+    });
   }
   PAS.seedPolicies = seedPolicies;
 

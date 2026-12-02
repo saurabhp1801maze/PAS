@@ -393,9 +393,12 @@ check("the new term gets its own first version", currentVersions(rnAfter, rn.ter
 check("the closed term's versions are untouched", JSON.stringify(rnAfter.versions.filter(function (v) { return v.termNumber === rn.termNumber; })) === oldTermVersions);
 
 console.log("\n=== subjectivities: waiver, post-bind, carried onto the policy at issue ===");
+/* Open means still pre-bind and neither met nor waived: the seed also has binders with a waived
+   and a post-bind subjectivity, which this walk-through cannot act on again. */
+function openSubj(s) { return !s.met && !s.waived && s.stage !== "post_bind"; }
 var bound = P.getPolicies().find(function (p) {
   return p.status === "Bound" && p.binder && P.daysBetween(today, p.binder.expiryDate) >= 0 && !P.requiresManualIssue(p) &&
-    p.binder.subjectivities.filter(function (s) { return !s.met; }).length >= 2;
+    p.binder.subjectivities.filter(openSubj).length >= 2;
 });
 if (!bound) {
   /* The seed may have no binder with two open subjectivities; open two on one that is bound. */
@@ -405,7 +408,7 @@ if (!bound) {
   });
   bound = P.getPolicy(anyBound.id);
 }
-var openIdx = bound.binder.subjectivities.map(function (s, i) { return s.met ? -1 : i; }).filter(function (i) { return i >= 0; });
+var openIdx = bound.binder.subjectivities.map(function (s, i) { return openSubj(s) ? i : -1; }).filter(function (i) { return i >= 0; });
 check("found a bound policy with two open subjectivities", openIdx.length >= 2, bound.id);
 check("a waiver needs a reason", P.waiveSubjectivity(bound.id, openIdx[0], "").ok === false);
 check("moving to post-bind needs a due date", P.setSubjectivityStage(bound.id, openIdx[1], "post_bind", "").ok === false);
@@ -517,6 +520,87 @@ var onRiskDays = Math.min(P.daysBetween(earnLive.effectiveDate, P.addDays(today,
 var expectedEarned = Math.round(earnLive.premium * onRiskDays / P.daysBetween(earnLive.effectiveDate, earnLive.expirationDate));
 var gotEarned = lastMonth.reduce(function (s, r) { return s + r.earned_to_date; }, 0);
 check("earned to date matches days on risk, within rounding", Math.abs(gotEarned - expectedEarned) <= lastMonth.length, gotEarned + " vs " + expectedEarned);
+
+console.log("\n=== the seed book has a policy for every scenario, before anyone acts in the app ===");
+var S = freshEnv();
+var seedBook = S.getPolicies().map(function (p) { return { p: p, r: S.policyRecord(p) }; });
+function seedHas(label, fn) {
+  var hit = seedBook.find(function (x) { return fn(x.p, x.r); });
+  check(label, !!hit, hit ? hit.p.id : "no policy in the seed");
+}
+function ledger(p, type, status) { return p.history.some(function (h) { return h.type === type && (!status || h.status === status); }); }
+function txnOf(r, type) { return r.transactions.find(function (t) { return t.transaction_type === type; }); }
+seedHas("policy on term 2", function (p) { return p.termNumber === 2; });
+seedHas("policy on term 3 or later", function (p) { return p.termNumber >= 3; });
+seedHas("mid-term change: two versions in force in the live term", function (p, r) { var t = r.terms[r.terms.length - 1]; return t.versions.filter(function (v) { return v.status === "current"; }).length >= 2; });
+seedHas("out-of-sequence transaction", function (p, r) { return r.transactions.some(function (t) { return t.is_out_of_sequence; }); });
+["Completed", "Pending", "Rejected"].forEach(function (k) {
+  seedHas("endorsement " + k.toLowerCase(), function (p) { return ledger(p, "Endorsement", k); });
+});
+seedHas("renewal completed", function (p) { return ledger(p, "Renewal", "Completed") && p.termNumber > 1; });
+seedHas("renewal notice sent, renewal offered", function (p, r) { return r.renewal_cases.some(function (c) { return c.status === "offered"; }); });
+seedHas("non-renewed by the insurer", function (p, r) { return r.renewal_cases.some(function (c) { return c.status === "nonrenewed"; }); });
+seedHas("renewal declined by the insured", function (p, r) { return r.renewal_cases.some(function (c) { return c.status === "declined"; }); });
+["flat", "short_rate", "pro_rata"].forEach(function (k) {
+  seedHas("cancellation, " + k, function (p, r) { return r.transactions.some(function (t) { return t.cancellation && t.cancellation.cancellation_type === k; }); });
+});
+seedHas("cancellation with a DNOC served", function (p) { return p.history.some(function (h) { return h.type === "Cancellation" && h.meta && h.meta.dnocServedOn; }); });
+seedHas("reinstatement with a gap in cover", function (p, r) { return r.transactions.some(function (t) { return t.reinstatement && t.reinstatement.has_lapse; }); });
+seedHas("reinstatement with no gap", function (p, r) { return r.transactions.some(function (t) { return t.reinstatement && !t.reinstatement.has_lapse; }); });
+seedHas("transfer of named insured", function (p) { return ledger(p, "Transfer"); });
+seedHas("premium audit", function (p, r) { return !!txnOf(r, "audit"); });
+seedHas("reversal", function (p, r) { return !!txnOf(r, "reverse"); });
+seedHas("rescinded cancellation", function (p, r) { return !!txnOf(r, "rescind_cancellation"); });
+seedHas("correction (reissue)", function (p, r) { return !!txnOf(r, "correct"); });
+["Rewrite", "Split", "Merge"].forEach(function (k) {
+  seedHas(k.toLowerCase() + " linked to its related policy", function (p) { return ledger(p, k, "Completed") && p.relatedPolicies.length > 0; });
+});
+seedHas("imported rating quote with fees and taxes", function (p, r) { return r.quotes[0].source === "imported" && r.transactions.some(function (t) { return t.charges.length; }); });
+seedHas("quote revised before bind", function (p, r) { return r.quotes[0].versions.length >= 2; });
+seedHas("bind referred outside authority", function (p, r) { return r.bind_request && r.bind_request.authority_check_result === "referred"; });
+seedHas("subjectivity waived", function (p) { return p.binder && p.binder.subjectivities.some(function (s) { return s.waived; }); });
+seedHas("post-bind subjectivity", function (p) { return p.binder && p.binder.subjectivities.some(function (s) { return s.stage === "post_bind"; }); });
+["open", "satisfied", "waived", "breached"].forEach(function (k) {
+  seedHas("policy condition, " + k, function (p, r) { return r.conditions.some(function (c) { return c.status === k; }); });
+});
+seedHas("open and closed claims", function (p) { return p.claims.some(function (c) { return c.status === "Open"; }) && p.claims.some(function (c) { return c.status !== "Open"; }); });
+seedHas("claims in more than one term", function (p) { var t = {}; p.claims.forEach(function (c) { t[c.termNumber] = 1; }); return Object.keys(t).length > 1; });
+seedHas("additional insureds and certificate holders", function (p) { return p.parties.additionalInsureds.length && p.parties.certificateHolders.length; });
+seedHas("written direct with the carrier, no MGA", function (p) { return p.mga === null && S.isOnPolicyStatus(p.status); });
+seedHas("invoice frozen as issued", function (p) { return p.documents.some(function (d) { return d.type === "Invoice" && d.payload && d.payload.frozenAt; }); });
+
+function seedRec(id) { var p = S.getPolicy(id); return { p: p, r: S.policyRecord(p) }; }
+var nt = seedRec("POL-2026-08803");
+check("a renewal notice is not a renewal: no new term, no renew transaction", nt.p.terms.length === 1 && !txnOf(nt.r, "renew") && nt.p.terms[0].renewalTxnId === null);
+check("S.isCompletedRenewal skips the notice", nt.p.history.filter(S.isCompletedRenewal).length === 0 && nt.p.history.some(function (h) { return h.meta && h.meta.renewalNotice; }));
+var rs = seedRec("POL-2026-08807");
+var rsCancel = rs.r.transactions.find(function (t) { return t.transaction_type === "cancel"; });
+var rsRescind = txnOf(rs.r, "rescind_cancellation");
+check("rescinding a cancellation gives back the premium it took off", rsRescind.written_premium_change === -rsCancel.written_premium_change && rsRescind.written_premium_change > 0, rsCancel.written_premium_change + " / " + rsRescind.written_premium_change);
+check("after the rescind the version in force is active again", S.currentVersion(rs.p).snapshot.status === "Active");
+var cr = txnOf(seedRec("POL-2026-08808").r, "correct");
+check("a correction supersedes the issue transaction and does not reverse it", cr.supersedes_transaction_id && cr.reverses_transaction_id === null);
+var sp = seedRec("POL-2026-08811"), spChild = S.getPolicy("POL-2026-08812");
+var spTxn = sp.r.transactions.find(function (t) { return t.transaction_reason_code !== "new_business" && t.written_premium_change < 0; });
+check("a split takes the child's premium off the parent", spTxn && spTxn.written_premium_change === -spChild.premium, spTxn && spTxn.written_premium_change + " vs " + spChild.premium);
+var mg = seedRec("POL-2026-08813"), mgGone = seedRec("POL-2026-08814");
+var mgIn = mg.r.transactions.find(function (t) { return t.transaction_type === "endorse"; });
+var mgOut = mgGone.r.transactions.find(function (t) { return t.transaction_type === "cancel"; });
+check("a merge adds what the absorbed policy gave up", mgIn.written_premium_change === -mgOut.written_premium_change && mgGone.p.status === "Cancelled");
+var imp2 = seedRec("POL-2026-08815");
+var impInv = imp2.p.documents.find(function (d) { return d.type === "Invoice"; });
+check("the seeded import keeps the rating engine's figures: premium is the quote's final premium", imp2.p.premium === imp2.p.quote.quote.finalPremium && S.invoiceFor(imp2.p, impInv).totalPremium === imp2.p.premium);
+var twoTerm = S.getPolicy("POL-2026-08819");
+var termPaid = S.policyRecord(twoTerm).terms.map(function (t) { return t.limit_buckets[0].paid_against; });
+check("each term's limit is eroded only by its own claims", termPaid.length === 2 && termPaid[0] > 0 && termPaid[1] > 0 && termPaid[0] !== termPaid[1], termPaid.join(" / "));
+/* The latest version, not the one in force today: a future-dated change is already on the
+   policy's premium but only takes effect later. */
+var premiumOff = seedBook.filter(function (x) {
+  var live = (x.p.versions || []).filter(function (v) { return !v.supersededAt && v.termNumber === x.p.termNumber; })
+    .sort(function (a, b) { return a.effectiveFrom < b.effectiveFrom ? -1 : 1; });
+  return live.length && live[live.length - 1].snapshot.premium !== x.p.premium;
+});
+check("every seeded policy's latest version carries its current premium", premiumOff.length === 0, premiumOff.map(function (x) { return x.p.id; }).slice(0, 5).join(", "));
 
 console.log("\n" + (fails ? fails + " FAILURE(S)" : "all ERD-alignment checks passed"));
 process.exit(fails ? 1 : 0);

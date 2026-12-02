@@ -492,7 +492,9 @@
           return periodMatches(x.h.date);
         }).length;
       }
-      var renewed = countTxns("Renewal", "Completed");
+      var renewed = txnsOfType(policies, "Renewal", "Completed").filter(function (x) {
+        return PAS.isCompletedRenewal(x.h) && periodMatches(x.h.date);
+      }).length;
       var cancelled = countTxns("Cancellation", "Completed");
       var reinstated = countTxns("Reinstatement", "Completed");
       /* "Expiring soon" is a bounded, forward-looking idea — under "All" every active policy's

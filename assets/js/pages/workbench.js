@@ -21,7 +21,7 @@
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({
-      icon: "git-branch", tone: "blue", title: "Transaction Workbench", sub: "The append-only ledger behind every policy",
+      icon: "git-branch", tone: "blue", title: "Audit logs", sub: "The append-only ledger behind every policy",
       what: scoped ? "Every Endorsement, Cancellation, Reinstatement and Renewal request on this book, in sequence — the four request types " + spec.label + " can raise." : "Every transaction of every type, in sequence.",
       why: "Transactions, not modules, are the real unit of work after issue.",
     }));
@@ -76,7 +76,7 @@
           { label: "Status", what: "Draft → Pending → Completed, or Rejected / Reversed.", rule: "Completed rows are never edited — corrections are new reversal rows." },
           { label: "Effective", what: "Business date the change applies from." },
           { label: "Recorded At", what: "System date and time it was entered.", why: "Storing both makes the ledger bitemporal and as-of queryable." },
-          "User By", { label: "Action", what: "Reverse appends a compensating transaction.", rule: "The ledger is append-only — nothing is deleted." }],
+          { label: "User By", rule: "Read-only: this log records what happened; nothing is changed or reversed from here." }],
         rows: pageRows.map(function (t) {
           var seqSpan = ui.h("span", { style: { fontFamily: "var(--mono)", fontSize: "11.5px", color: "var(--color-muted)" } }, "#" + t.h.seq);
           var policyBtn = ui.h("button", { class: "btn ghost-link", style: { fontFamily: "var(--mono)", fontSize: "11.5px" } }, t.p.id);
@@ -85,20 +85,8 @@
              appends its own "T00:00:00"), so the date portion has to be sliced off before it goes
              in — PAS.fmtTime parses the full ISO string directly and needs no such slicing. */
           var recordedSpan = ui.h("span", { style: { fontFamily: "var(--mono)", fontSize: "11px", color: "var(--color-muted)" } }, t.h.recordedAt ? PAS.fmtDate(t.h.recordedAt.slice(0, 10)) + ", " + PAS.fmtTime(t.h.recordedAt) : "—");
-          var actionCell;
-          if ((t.h.status || "Completed") === "Completed") {
-            var revBtn = ui.h("button", { class: "btn small", style: { color: "var(--outcome-load)" } }, "Reverse");
-            revBtn.addEventListener("click", function () {
-              PAS.api.call("POST", "/api/v1/transactions/" + t.h.id + "/reverse", { reason: "keyedInError" },
-                { module: t.h.type, policyId: t.p.id, statusCode: 201, label: "Reverse txn #" + t.h.seq + " — " + t.p.holder, response: { reversalTxnId: PAS.uid("TXN"), reversesTxnId: t.h.id, status: "completed" } })
-                .then(function () { PAS.reverseTxn(t.p.id, t.h.id); render(); });
-            });
-            actionCell = revBtn;
-          } else {
-            actionCell = ui.h("span", { style: { fontSize: "11px", color: "var(--color-muted)" } }, "—");
-          }
           var termNo = t.h.termNumber || ((PAS.termOnDate(t.p, t.h.date) || {}).termNumber) || t.p.termNumber;
-          return [seqSpan, policyBtn, ui.modulePill(t.h.type), ui.erdRef(PAS.termIdOf(t.p.id, termNo), PAS.recordsHref(t.p.id, "policy_term", termNo)), ui.txnStatusBadge(t.h.status, t.h.type, t.h.meta), PAS.fmtDate(t.h.date), recordedSpan, t.h.user, actionCell];
+          return [seqSpan, policyBtn, ui.modulePill(t.h.type), ui.erdRef(PAS.termIdOf(t.p.id, termNo), PAS.recordsHref(t.p.id, "policy_term", termNo)), ui.txnStatusBadge(t.h.status, t.h.type, t.h.meta), PAS.fmtDate(t.h.date), recordedSpan, t.h.user];
         }),
         emptyText: "No transactions match these filters.",
       }));

@@ -599,7 +599,7 @@
   };
 
   /* The wire shape for GET /api/v1/policies/{id}/invoices/{docId} — this is both the simulated
-     API response (shown in the policy detail's "API & event lifecycle" panel) and, verbatim, the
+     API response and, verbatim, the
      file the Download button saves: the prototype mimics the Billing module receiving this exact
      JSON over the API, rather than inventing a separate export format.
      Everything below is what Accounting actually needs to process the invoice without going back

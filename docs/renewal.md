@@ -237,7 +237,7 @@ Publishes `policyRenewed` → **Billing, Documents** on approval, or `policyNonR
   initiates the term rollover absent an opt-out.
 - **Reversal doesn't restore the prior term.** Same shared gap as endorsement (see
   [common.md](./common.md) / [endorsement.md](./endorsement.md)): reversing a completed "Renewed
-  into term N" transaction from the Transaction Workbench leaves `premium`/`termNumber`/
+  into term N" transaction from the Audit logs leaves `premium`/`termNumber`/
   `expirationDate` at their post-renewal values instead of restoring the prior term.
 
 ## Sources

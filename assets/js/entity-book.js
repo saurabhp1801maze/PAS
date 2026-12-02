@@ -61,7 +61,6 @@
 
     var bodyWrap = ui.h("div", {});
     outer.appendChild(bodyWrap);
-    outer.appendChild(ui.apiLifecycle(opts.pageKey).el);
 
     function scopedPolicies() {
       return pt.period === "all" ? allPolicies : allPolicies.filter(function (p) { return pt.matches(p.submittedOn || p.effectiveDate); });

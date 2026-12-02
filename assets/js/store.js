@@ -1729,7 +1729,7 @@ var CLAIMS_BY_ID = {
     "renewal-desk": [["GET", "/api/v1/renewals/upcoming", "Policies inside the notice window"], ["POST", "/api/v1/policies/{policyId}/renewals", "Creates the next PolicyTerm"]],
     "servicing-desk": [["GET", "/api/v1/service-requests", "Servicing ledger"], ["POST", "/api/v1/policies/{policyId}/service-requests", "Logs a request against the SLA"]],
     "transfer-desk": [["GET", "/api/v1/transfers?status=requested", "Transfer requests awaiting a decision"], ["POST", "/api/v1/policies/{policyId}/transfers", "Records a change of named insured, preserving continuity"]],
-    workbench: [["GET", "/api/v1/transactions", "The full append-only ledger"], ["POST", "/api/v1/transactions/{txnId}/reverse", "Appends a compensating row"]],
+    workbench: [["GET", "/api/v1/transactions", "The full append-only ledger, read-only"]],
     registry: [["GET", "/api/v1/policies", "Cursor-paged, tenant-scoped register"]],
     brokers: [["GET", "/api/v1/policies?producer={name}", "Every record placed through one broker"]],
     mgas: [["GET", "/api/v1/policies?mga={name}", "Every record bound through one MGA"]],
@@ -1767,7 +1767,7 @@ var CLAIMS_BY_ID = {
       ["POST", "/api/v1/submissions/{id}/underwriting-decision", "Records approve, decline or refer back.", "A decline must carry a written reason — it is disclosable to the applicant."],
     ] },
     { resource: "Transactions", base: "/api/v1/transactions", endpoints: [
-      ["GET", "/api/v1/transactions", "The full append-only ledger across the book.", "Backs the Transaction workbench."],
+      ["GET", "/api/v1/transactions", "The full append-only ledger across the book.", "Backs the Audit logs page."],
       ["GET", "/api/v1/transactions?status=pending", "Cross-type index of held transactions.", "Backs Pending approvals; a held transaction leaves the policy untouched."],
       ["POST", "/api/v1/transactions/{txnId}/approve", "Commits a held transaction.", "The single write path for every decision desk."],
       ["POST", "/api/v1/transactions/{txnId}/reject", "Declines a held transaction.", "The policy is left exactly as it was."],
@@ -1816,7 +1816,7 @@ var CLAIMS_BY_ID = {
       ["mgas", "MGA", "building-2", "mgas.html"],
       // ["carriers", "Reinsurer", "shield-check", "carriers.html"],
       ["customers", "Customers", "user", "customers.html"],
-      ["workbench", "Transaction workbench", "git-branch", "workbench.html"],
+      ["workbench", "Audit logs", "git-branch", "workbench.html"],
       // ["documents", "Documents", "file-check-2", "documents.html"],
       // ["loyalty", "Loyalty", "award", "loyalty.html"],
       // ["terms", "Terms & Conditions", "edit-3", "terms.html"],
@@ -1832,7 +1832,7 @@ var CLAIMS_BY_ID = {
 
   /* Per-page metadata: which nav item to highlight + the breadcrumb title.
      Detail/decision pages point `nav` at their parent desk, mirroring the old PARENT_OF map —
-     this is also the key used to look up PAS.PAGE_APIS for the API-lifecycle panel. */
+     this is also the key PAS.PAGE_APIS lists each screen's endpoints under. */
   PAS.PAGE_META = {
     dashboard: { nav: "dashboard", title: "Workspace / Dashboard" },
     approvals: { nav: "approvals", title: "Workspace / Pending approvals" },
@@ -1859,7 +1859,7 @@ var CLAIMS_BY_ID = {
     mgas: { nav: "mgas", title: "Records / MGA" },
     carriers: { nav: "carriers", title: "Records / Reinsurer" },
     customers: { nav: "customers", title: "Records / Customers" },
-    workbench: { nav: "workbench", title: "Records / Transaction workbench" },
+    workbench: { nav: "workbench", title: "Records / Audit logs" },
     documents: { nav: "documents", title: "Records / Documents" },
     loyalty: { nav: "loyalty", title: "Records / Loyalty" },
     terms: { nav: "terms", title: "Records / Terms & Conditions" },

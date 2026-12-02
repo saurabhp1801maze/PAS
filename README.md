@@ -154,7 +154,7 @@ The activity feed in the demo shows: **request → response → event → consum
 | **Pending approvals** | Single queue of all held policy transactions awaiting admin decision (Underwriting referrals excluded — those are decided from the Underwriting desk itself) |
 | **Admin Configuration** | Roles, permissions and invited users — Super Admin/Admin see and manage everything, Broker/MGA/Carrier are scoped to their own book by default, and all are fully editable (plus custom roles). Client-side only: no real auth, server-side enforcement, or email delivery — see the callout on the screen itself. |
 | **Decision desks** | Issue, Endorsement, Cancellation, Reinstatement, Renewal, Transfer, Servicing |
-| **Transaction workbench** | Full ledger across the book; reversal action |
+| **Audit logs** | Full ledger across the book, read-only |
 | **Records** | Policy register (PAS-owned) plus Brokers / MGA / Reinsurers / Customers reference screens, each now with its own loss-ratio/commission view for context — the underlying revenue still isn't a PAS-owned number, see below |
 | **Integration hub** | PAS's own API surface as an integration reference; **Import quote** turns a pasted rating-engine quote into a real policy |
 | **Invoice / Policy document** | Generated per policy from the Documents tab — itemized invoice and full printable policy document |
@@ -203,7 +203,7 @@ These appear in the demo for **integration context** but are **not PAS responsib
 
 ### Audit the policy record
 1. **Policy register** → filter and open any policy  
-2. **Transaction workbench** → see every admin action across the book  
+2. **Audit logs** → see every admin action across the book  
 
 ### Policies to open for each scenario
 The seeded book (1,108 policies) has every lifecycle scenario on file before anyone acts in the app. Search the Policy register for these:

@@ -751,16 +751,7 @@ a.erd-ref:hover { border-color: var(--color-link); }
 .service-existing-date { font-size: 11px; color: var(--color-muted); }
 .service-existing-detail { font-size: 11.5px; color: var(--color-ink-secondary); margin-top: 2px; }
 
-/* ================= API LIFECYCLE ================= */
-.api-lifecycle { margin-top: 26px; border-top: 2px dashed var(--color-border); padding-top: 18px; }
-.api-lifecycle-head { display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 14px; }
-.api-lifecycle-head.collapsed { margin-bottom: 0; }
-.api-lifecycle-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--color-chip-dark); display: flex; align-items: center; justify-content: center; color: var(--color-chip-dark-accent); flex-shrink: 0; }
-.api-lifecycle-title { font-size: 13.5px; font-weight: 800; color: var(--color-ink); }
-.api-lifecycle-sub { font-size: 11.5px; color: var(--color-muted); }
-.api-lifecycle-grid { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap: 14px; }
-.api-lifecycle-empty { font-size: 12.5px; color: var(--color-muted); line-height: 1.6; padding: 10px 0; }
-
+/* ================= STAGE DIAGRAM (architecture, domain model) ================= */
 .lifecycle-stage { display: flex; gap: 12px; position: relative; }
 .lifecycle-stage-rail { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
 .lifecycle-stage-dot { width: 28px; height: 28px; border-radius: 50%; background: var(--tone-bg); color: var(--tone-fg); display: flex; align-items: center; justify-content: center; z-index: 1; }
@@ -775,22 +766,13 @@ a.erd-ref:hover { border-color: var(--color-link); }
 .lifecycle-stage-sub.mono { font-family: var(--mono); }
 .lifecycle-stage-children { margin-top: 8px; }
 
-.endpoint-row { padding: 7px 0; border-bottom: 1px solid var(--color-border); }
-.endpoint-row:last-child { border-bottom: none; }
-.endpoint-row-top { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
 .endpoint-path { font-family: var(--mono); font-size: 10.5px; color: var(--color-ink); word-break: break-all; }
-.endpoint-desc { font-size: 11px; color: var(--color-muted); line-height: 1.45; }
 
 .method-badge { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--color-on-brand); border-radius: 4px; padding: 2px 5px; background: var(--color-brand); }
 .method-badge.get { background: var(--color-info); }
 .status-code-badge { font-family: var(--mono); font-size: 10px; font-weight: 700; border-radius: 4px; padding: 2px 5px; color: var(--color-success); background: var(--color-success-bg); }
 .status-code-badge.err { color: var(--color-danger); background: var(--color-danger-bg); }
 .status-code-badge.accepted { color: var(--outcome-load); background: var(--outcome-load-bg); }
-
-.call-log-row { display: flex; align-items: center; gap: 7px; padding: 7px 15px; border-top: 1px solid var(--color-border); }
-.call-log-endpoint { font-family: var(--mono); font-size: 10.5px; color: var(--color-ink); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.call-log-latency { font-size: 10px; color: var(--color-muted); white-space: nowrap; }
-.call-log-scroll { max-height: 210px; overflow-y: auto; }
 
 /* ================= CHIPS / FILTERS ================= */
 .chip-row { display: flex; gap: 5px; flex-wrap: wrap; }
@@ -1098,7 +1080,7 @@ a.erd-ref:hover { border-color: var(--color-link); }
 @media print {
   .sidebar, .topbar, .action-bar, .btn, .search-panel, .notif-panel, .role-panel,
   .tip-box, .toast-container, .skip-link, .density-btn, .search-btn, .bell-btn,
-  .api-lifecycle, .decision-modal-overlay {
+  .decision-modal-overlay {
     display: none !important;
   }
   .app-shell, .main-col, .page-content { display: block !important; height: auto !important; overflow: visible !important; }

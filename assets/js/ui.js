@@ -2,7 +2,7 @@
    Pill, Badge, DataTable, Panel, KV, ActionBar, KpiRow, PageHeader, Field, Checkbox, Callout,
    CodeBlock, Tooltip, ScoreDial, RecordHead, DecisionLayout, BackLink, HBar, Donut,
    LogRequestForm, RequestOrigin, InitiatorPill, MethodBadge/StatusCodeBadge,
-   ApiLifecycle/LifecycleStage — each turned into a small function that returns real DOM nodes
+   LifecycleStage — each turned into a small function that returns real DOM nodes
    (built via a tiny hyperscript-style `h()` helper) instead of JSX/vdom. */
 (function (global) {
   "use strict";
@@ -1341,7 +1341,7 @@
     return row;
   }
 
-  /* ================= API & event lifecycle panel ================= */
+  /* ================= stage diagram (architecture, domain model) ================= */
   function lifecycleStage(opts) {
     var wrap = h("div", { class: "lifecycle-stage" });
     var rail = h("div", { class: "lifecycle-stage-rail" });
@@ -1360,99 +1360,10 @@
     wrap.appendChild(body);
     return wrap;
   }
-  function apiLifecycle(pageKey) {
-    var container = h("div", { class: "api-lifecycle" });
-    var open = true, showJson = false;
-    function render() {
-      container.innerHTML = "";
-      var flows = PAS.api.getFlows(), log = PAS.api.getLog(), events = PAS.api.getEvents();
-      var latest = flows[0];
-      var pageApis = PAS.PAGE_APIS[pageKey] || [];
-
-      var head = h("div", { class: "api-lifecycle-head" + (!open ? " collapsed" : "") });
-      var iconBox = h("div", { class: "api-lifecycle-icon" }); iconBox.appendChild(PAS.icon("activity", { size: 15 }));
-      head.appendChild(iconBox);
-      var mid = h("div", { style: { flex: "1" } });
-      mid.appendChild(h("div", { class: "api-lifecycle-title" }, "API & event lifecycle"));
-      mid.appendChild(h("div", { class: "api-lifecycle-sub" }, "What this screen does behind the glass — request, response, domain event, consumers"));
-      head.appendChild(mid);
-      head.appendChild(pill("gray", log.length + " calls"));
-      head.appendChild(pill("violet", events.length + " events"));
-      head.appendChild(PAS.icon(open ? "chevron-up" : "chevron-down", { size: 16, color: "var(--color-muted)" }));
-      head.addEventListener("click", function () { open = !open; render(); });
-      container.appendChild(head);
-
-      if (!open) return;
-      var grid = h("div", { class: "api-lifecycle-grid" });
-      var leftPanel = h("div", { class: "card", style: { padding: "16px" } });
-      var lpHead = h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px" } });
-      lpHead.appendChild(tipLabel({ text: "Most recent action, end to end", what: "The complete round trip produced by the last thing you did.", why: "One click in the UI becomes an API call, a database transaction, a domain event and a set of downstream consumers. This is that chain.", className: "" }));
-      if (latest) {
-        var toggleBtn = h("button", { class: "btn small" }, (showJson ? "Hide" : "Show") + " payloads");
-        toggleBtn.addEventListener("click", function () { showJson = !showJson; render(); });
-        lpHead.appendChild(toggleBtn);
-      }
-      leftPanel.appendChild(lpHead);
-
-      if (!latest) {
-        leftPanel.appendChild(h("div", { class: "api-lifecycle-empty" }, "Nothing yet. Approve a submission, issue a bound policy or cancel one — then come back here and the full chain will be laid out step by step."));
-      } else {
-        leftPanel.appendChild(lifecycleStage({ n: "01", icon: "arrow-up-right", tone: "indigo", title: "User action", sub: latest.action }));
-        leftPanel.appendChild(lifecycleStage({ n: "02", icon: "arrow-up-right", tone: "blue", title: "Request leaves the browser", sub: latest.call.method + " " + latest.call.endpoint, subMono: true, children: showJson && latest.call.requestBody ? codeBlock(latest.call.requestBody, true) : null }));
-        leftPanel.appendChild(lifecycleStage({ n: "03", icon: "shield-check", tone: "violet", title: "Domain rules run", sub: "Application layer validates the transition, the domain enforces its invariants, and the change is written with an outbox row in one transaction." }));
-        leftPanel.appendChild(lifecycleStage({ n: "04", icon: "arrow-down-left", tone: latest.call.statusCode >= 400 ? "red" : "green", title: "Response · " + latest.call.statusCode, sub: "Returned in " + latest.call.latency + "ms", children: showJson ? codeBlock(latest.call.responseBody, true) : null }));
-        if (latest.event) {
-          var consumerPills = h("div", { style: { display: "flex", gap: "5px", flexWrap: "wrap" } });
-          latest.event.consumers.forEach(function (c) { consumerPills.appendChild(pill("blue", c)); });
-          var kidsArr = [consumerPills];
-          if (showJson) kidsArr.push(h("div", { style: { marginTop: "8px" } }, codeBlock({ eventId: latest.event.eventId, eventType: latest.event.eventType, eventVersion: 1, occurredAt: latest.event.occurredAt, tenantId: latest.event.tenantId, aggregateId: latest.event.aggregateId, producer: latest.event.producer }, true)));
-          leftPanel.appendChild(lifecycleStage({ n: "05", icon: "zap", tone: "violet", title: latest.event.eventType, mono: true, sub: "Published from the outbox to Service Bus with a versioned envelope.", last: !showJson, children: kidsArr }));
-        } else {
-          leftPanel.appendChild(lifecycleStage({ n: "05", icon: "radio", tone: "gray", title: "No domain event", sub: "Read-only operations do not publish. Only state changes reach the bus.", last: true }));
-        }
-      }
-      grid.appendChild(leftPanel);
-
-      var rightCol = h("div", { style: { display: "flex", flexDirection: "column", gap: "14px", minWidth: "0" } });
-      var endpointsPanel = panel({ title: "Endpoints on this screen", what: "Every operation this page can call.", why: "Nothing here is decorative — each one fires from a control on the screen." }, []);
-      var epBody = endpointsPanel.querySelector(".panel-body");
-      pageApis.forEach(function (row) {
-        var epRow = h("div", { class: "endpoint-row" });
-        var top = h("div", { class: "endpoint-row-top" });
-        top.appendChild(methodBadge(row[0]));
-        top.appendChild(h("span", { class: "endpoint-path" }, row[1]));
-        epRow.appendChild(top);
-        epRow.appendChild(h("div", { class: "endpoint-desc" }, row[2]));
-        epBody.appendChild(epRow);
-      });
-      if (pageApis.length === 0) epBody.appendChild(h("div", { class: "faint-note" }, "Reference screen — no live calls."));
-      rightCol.appendChild(endpointsPanel);
-
-      var logPanel = panel({ title: "Call log", what: "Every request made this session, newest first.", pad: 0 }, []);
-      var logBody = logPanel.querySelector(".panel-body");
-      var logScroll = h("div", { class: "call-log-scroll" });
-      if (log.length === 0) logScroll.appendChild(h("div", { style: { padding: "0 15px 14px" }, class: "faint-note" }, "No calls yet."));
-      log.forEach(function (l) {
-        var row = h("div", { class: "call-log-row" });
-        row.appendChild(methodBadge(l.method));
-        row.appendChild(h("span", { class: "call-log-endpoint" }, l.endpoint));
-        row.appendChild(statusCodeBadge(l.statusCode));
-        row.appendChild(h("span", { class: "call-log-latency" }, l.latency + "ms"));
-        logScroll.appendChild(row);
-      });
-      logBody.appendChild(logScroll);
-      rightCol.appendChild(logPanel);
-      grid.appendChild(rightCol);
-      container.appendChild(grid);
-    }
-    render();
-    return { el: container, refresh: render };
-  }
-  /* Wraps a page's content: content, then the lifecycle section beneath it. */
+  /* Wraps a page's content. */
   function screen(pageKey, contentNode) {
     var wrap = h("div", {});
     appendKids(wrap, contentNode);
-    wrap.appendChild(apiLifecycle(pageKey).el);
     return wrap;
   }
 
@@ -1550,6 +1461,6 @@
     callout: callout, hbar: hbar, donut: donut, stackBar: stackBar, workCard: workCard, recordHead: recordHead, erdRef: erdRef, erdRefRow: erdRefRow,
     decisionLayout: decisionLayout, confirmDecision: confirmDecision, confirmable: confirmable, decisionTrail: decisionTrail, decisionTrailSide: decisionTrailSide, flashThenGo: flashThenGo, scoreDial: scoreDial, requestOrigin: requestOrigin, logRequestForm: logRequestForm,
     renderToast: renderToast, notifRow: notifRow, lifecycleStage: lifecycleStage,
-    apiLifecycle: apiLifecycle, screen: screen, TONE_HEX: TONE_HEX, periodToggle: periodToggle,
+    screen: screen, TONE_HEX: TONE_HEX, periodToggle: periodToggle,
   };
 })(window);

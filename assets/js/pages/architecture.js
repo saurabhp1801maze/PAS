@@ -67,7 +67,7 @@
     /* --- one Approve click, end to end --- */
     var flowPanel = ui.panel({
       title: "What one Approve click does",
-      what: "The five-step chain the API & event lifecycle panel narrates for every action.",
+      what: "The five-step chain every state-changing action goes through.",
       why: "Steps 3 and 5 are the ones that matter: 3 is atomic, 5 is not, and the gap between them is why consumers must be idempotent.",
     }, []);
     var flowBody = flowPanel.querySelector(".panel-body");

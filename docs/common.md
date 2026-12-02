@@ -305,7 +305,7 @@ shapes.
 
 | Capability | Status in `src/App.jsx` |
 |---|---|
-| Append-only transaction ledger per policy | Implemented (`policy.history`, `Transaction Workbench`) |
+| Append-only transaction ledger per policy | Implemented (`policy.history`, `Audit logs`) |
 | Request-then-decide flow for Endorsement/Cancellation/Renewal/Reinstatement | Implemented (`raiseRequest`, `RequestOrigin`, per-desk decision screens) |
 | Simulated API + domain event + consumer fan-out | Implemented (`useApiLog`, `EVENT_FOR`, `CONSUMERS`) |
 | Document versioning | Implemented for issue/cancel/renew; not yet wired to endorsement approval |

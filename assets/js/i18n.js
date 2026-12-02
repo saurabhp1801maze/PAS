@@ -15,7 +15,7 @@
       "nav.endorsement-desk": "Endorsements", "nav.cancellation-desk": "Cancellation",
       "nav.reinstatement-desk": "Reinstatement", "nav.renewal-desk": "Renewal",
       "nav.registry": "Policy register", "nav.brokers": "Brokers", "nav.mgas": "MGA",
-      "nav.carriers": "Reinsurer", "nav.customers": "Customers", "nav.workbench": "Transaction workbench",
+      "nav.carriers": "Reinsurer", "nav.customers": "Customers", "nav.workbench": "Audit logs",
       "nav.domain-model": "Domain model", "nav.data-model": "Data model",
       "nav.api-reference": "API reference", "nav.architecture": "Architecture",
       "nav.integration-hub": "PAS integration hub", "nav.admin-config": "Admin Configuration",

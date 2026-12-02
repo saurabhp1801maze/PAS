@@ -1,8 +1,8 @@
 /* Simulated API + domain-event layer. Ported from the React app's useApiLog() hook.
    One call() produces a whole lifecycle: request out -> response in -> domain event ->
    consumers, exactly like the original — but since each page load is a fresh JS context here,
-   the log/events/flows/notes are persisted to sessionStorage so the notification bell and the
-   "API & event lifecycle" panel keep their history across a real page navigation. */
+   the log/events/flows/notes are persisted to sessionStorage so the notification bell keeps
+   its history across a real page navigation. */
 (function (global) {
   "use strict";
   var PAS = global.PAS = global.PAS || {};

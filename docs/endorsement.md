@@ -208,7 +208,7 @@ Publishes `policyEndorsed` → **Billing, Documents** (see the event/consumer ma
 - **No document regeneration on endorsement approval.** Issuance, cancellation and renewal all
   append a new document row; approving an endorsement currently does not, even though real PAS
   practice regenerates the schedule whenever a material change lands.
-- **Reversal doesn't undo the premium.** `reverseTxn` (used from the Transaction Workbench) appends
+- **Reversal doesn't undo the premium.** `reverseTxn` (used from the Audit logs) appends
   a compensating ledger row and marks the original `Reversed`, but does not subtract the
   endorsement's `premiumImpact` back out of `policy.premium` — so "reversing" an approved
   endorsement leaves the premium at its post-endorsement value. This is a shared gap with

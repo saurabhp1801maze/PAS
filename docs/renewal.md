@@ -235,10 +235,8 @@ Publishes `policyRenewed` → **Billing, Documents** on approval, or `policyNonR
 - **No automatic-renewal path** — every renewal in this prototype requires an explicit confirmed
   request; there's no modeled equivalent of an auto-renewal product where the system itself
   initiates the term rollover absent an opt-out.
-- **Reversal doesn't restore the prior term.** Same shared gap as endorsement (see
-  [common.md](./common.md) / [endorsement.md](./endorsement.md)): reversing a completed "Renewed
-  into term N" transaction from the Audit logs leaves `premium`/`termNumber`/
-  `expirationDate` at their post-renewal values instead of restoring the prior term.
+- **No reversal.** A completed renewal is final. Ending the new term early is a cancellation of
+  that term, never an undo — see [common.md](./common.md).
 
 ## Sources
 

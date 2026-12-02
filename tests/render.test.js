@@ -1921,7 +1921,7 @@ console.log("\n  policy status: real terms are shown everywhere status is displa
 })();
 
 /* Transaction ledger badges: a handful more real terms from the same reference table, applied to
-   the module-agnostic Completed/Pending/Rejected/Reversed badge wherever a (module, status) pair
+   the module-agnostic Completed/Pending/Rejected badge wherever a (module, status) pair
    maps unambiguously. Verified against the exact code paths that produce each pair — in
    particular, an "Underwriting" transaction's own status is genuinely "Completed" for BOTH Approve
    and Decline (the outcome lives in the title, PAS.decide's audit/title text, not the status

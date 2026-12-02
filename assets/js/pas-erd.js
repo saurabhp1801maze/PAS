@@ -215,16 +215,12 @@
     Transfer: function (s, h) { if (h.meta && h.meta.newHolder) s.holder = h.meta.newHolder; },
     Cancellation: function (s) { s.status = "Cancelled"; },
     Reinstatement: function (s) { s.status = "Active"; },
-    /* A rescinded cancellation puts the policy back in force as if it had never been cancelled. */
-    Rescind: function (s) { if (s.status === "Cancelled") s.status = "Active"; },
   };
   function effectFor(h) {
-    if (h.meta && h.meta.reversal) return h.type === "Cancellation" ? EFFECTS.Reinstatement : null;
-    if (h.status !== "Completed" && h.status !== "Reversed") return null;
+    if (h.status !== "Completed") return null;
     return EFFECTS[h.type] || null;
   }
   function undo(s, h) {
-    if (h.meta && h.meta.reversal) return;
     if (h.type === "Endorsement") s.premium -= num(h.meta && h.meta.premiumImpact);
     if (h.type === "Audit" || h.type === "Split" || h.type === "Merge") s.premium -= num(h.meta && h.meta.premiumDelta);
     if (h.type === "Transfer" && h.meta && h.meta.previousHolder) s.holder = h.meta.previousHolder;
@@ -239,16 +235,10 @@
     (p.history || []).forEach(function (h) {
       var decisions = (h.meta && h.meta.decisionHistory) || [];
       var decided = decisions.length || h.approvedBy;
-      var first = decided ? "Pending" : (h.status === "Reversed" ? "Completed" : h.status);
+      var first = decided ? "Pending" : h.status;
       statusRows.push({ statusHistoryId: h.id + "-S1", transactionId: h.id, fromStatus: null, toStatus: first, changedAt: h.recordedAt || (h.date + "T12:00:00.000Z"), changedBy: h.user || null, reason: null, backfilled: true });
-      var n = 2;
       if (decided && h.status !== "Pending") {
-        var finalDecided = h.status === "Reversed" ? "Completed" : h.status;
-        statusRows.push({ statusHistoryId: h.id + "-S" + (n++), transactionId: h.id, fromStatus: "Pending", toStatus: finalDecided, changedAt: decidedAt(h), changedBy: h.approvedBy || h.user || null, reason: (h.meta && h.meta.lastDecision && h.meta.lastDecision.comment) || null, backfilled: true });
-      }
-      if (h.status === "Reversed") {
-        var undoer = (p.history || []).find(function (r) { return r.meta && (r.meta.reversal && r.title === "Reversal of " + h.title || targetOf(r) === h.id); });
-        statusRows.push({ statusHistoryId: h.id + "-S" + n, transactionId: h.id, fromStatus: "Completed", toStatus: "Reversed", changedAt: undoer ? decidedAt(undoer) : decidedAt(h), changedBy: undoer ? (undoer.approvedBy || undoer.user) : null, reason: null, backfilled: true });
+        statusRows.push({ statusHistoryId: h.id + "-S2", transactionId: h.id, fromStatus: "Pending", toStatus: h.status, changedAt: decidedAt(h), changedBy: h.approvedBy || h.user || null, reason: (h.meta && h.meta.lastDecision && h.meta.lastDecision.comment) || null, backfilled: true });
       }
     });
 
@@ -438,11 +428,7 @@
      The prototype's ledger mixes policy transactions with workflow (submission, underwriting,
      bind, servicing). Only the policy ones map to policy_transaction; the rest belong to other
      ERD tables (bind -> bind_request, servicing -> none). */
-  /* The transaction a row acts on. The Advanced desk records it as targetTxnId; the cancellation
-     rescind (PAS.rescindCancellation) as rescindsTxnId. */
-  function targetOf(h) { return (h.meta && (h.meta.targetTxnId || h.meta.rescindsTxnId)) || null; }
   function erdTxnType(p, h) {
-    if (h.meta && h.meta.reversal) return "reverse";
     switch (h.type) {
       case "Issuance": return "new";
       case "Renewal": return PAS.isCompletedRenewal(h) ? "renew" : null;
@@ -451,16 +437,11 @@
       case "Reinstatement": return "reinstate";
       case "Audit": return "audit";
       case "Reissue": return "correct";
-      case "Rescind": {
-        var target = (p.history || []).find(function (t) { return t.id === targetOf(h); });
-        return target && target.type === "Cancellation" ? "rescind_cancellation" : "reverse";
-      }
       default: return null;
     }
   }
   function reasonCode(h) {
     var m = h.meta || {};
-    if (m.reversal) return "reversal";
     switch (h.type) {
       case "Issuance": return "new_business";
       case "Renewal": return "renewal";
@@ -471,18 +452,6 @@
       case "Audit": return m.auditType || "premium_audit";
       default: return m.reason || h.type.toLowerCase();
     }
-  }
-  function reversedTxnId(p, h) {
-    if (h.reversesTransactionId) return h.reversesTransactionId;
-    /* A correction or rewrite replaces its target (supersedes_transaction_id); it does not reverse it. */
-    if (h.type === "Reissue" || h.type === "Rewrite") return null;
-    if (targetOf(h)) return targetOf(h);
-    if (h.meta && h.meta.reversal) {
-      var m = /#(\d+)/.exec(h.detail || "");
-      var orig = m && (p.history || []).find(function (o) { return o.seq === Number(m[1]); });
-      return orig ? orig.id : null;
-    }
-    return null;
   }
   function termOfTxn(p, h) {
     if (h.termNumber) return h.termNumber;
@@ -503,7 +472,8 @@
         transactionType: type, transactionReasonCode: reasonCode(h),
         effectiveDate: effectiveOf(h), transactionDate: String(decidedAt(h)).slice(0, 10), status: h.status,
         isOutOfSequence: !!((h.meta && h.meta.outOfSequence) || version),
-        reversesTransactionId: reversedTxnId(p, h),
+        /* Nothing in the prototype is ever reversed: a completed transaction is final. */
+        reversesTransactionId: null,
         supersedesTransactionId: h.type === "Reissue" || h.type === "Rewrite" ? ((h.meta && h.meta.targetTxnId) || null) : null,
         bindRequestId: type === "new" ? bindId : null,
         sourceQuoteVersionId: type === "new" ? quoteVersionId : null,
@@ -792,7 +762,7 @@
     }
 
     /* ---- renewal cases (Module 27), needed by terms for their renewal status ---- */
-    var renewals = history.filter(function (h) { return h.type === "Renewal" && !(h.meta && h.meta.renewalNotice) && !(h.meta && h.meta.reversal); });
+    var renewals = history.filter(function (h) { return h.type === "Renewal" && !(h.meta && h.meta.renewalNotice); });
     var notices = history.filter(function (h) { return h.meta && h.meta.renewalNotice; });
     rec.renewal_cases = renewals.map(function (h) {
       var expiring = (p.terms || []).find(function (t) { return t.expirationDate === h.date; }) || (p.terms || []).find(function (t) { return t.termNumber === (h.termNumber || p.termNumber); });
@@ -800,7 +770,7 @@
       var renewedId = h.status === "Completed" && expiring ? PAS.termIdOf(p.id, expiring.termNumber + 1) : null;
       var sentNotices = notices.filter(function (n) { return n.seq < h.seq || h.status === "Pending"; });
       var insuredDeclined = h.status === "Rejected" && h.meta && h.meta.declinedBy === "insured";
-      var status = h.status === "Completed" ? "accepted" : insuredDeclined ? "declined" : h.status === "Rejected" ? "nonrenewed" : h.status === "Reversed" ? "declined" : (sentNotices.length ? "offered" : "uw_review");
+      var status = h.status === "Completed" ? "accepted" : insuredDeclined ? "declined" : h.status === "Rejected" ? "nonrenewed" : (sentNotices.length ? "offered" : "uw_review");
       var expiry = expiring ? expiring.expirationDate : h.date;
       var expVersions = expiring ? currentVersionsOfTerm(expiring.termNumber) : [];
       var caseId = "RNC-" + h.id;
@@ -901,17 +871,12 @@
 
       /* Written premium, split across the coverages of the version the transaction opened. */
       var change = null;
-      if (h.status === "Completed" || h.status === "Reversed") {
+      if (h.status === "Completed") {
         if (t.transactionType === "new") change = firstTermPremium(p);
         else if (t.transactionType === "renew") change = num(m.newPremium);
         else if (h.type === "Endorsement") change = num(m.premiumImpact);
         else if (h.type === "Audit" || h.type === "Split" || h.type === "Merge") change = num(m.premiumDelta);
-        else if (h.type === "Cancellation" && !m.reversal) change = -num(m.refund);
-        else if (t.transactionType === "rescind_cancellation") {
-          /* Rescinding gives back what the cancellation took off. */
-          var rescinded = byTxnId[t.reversesTransactionId];
-          change = rescinded && rescinded.meta && rescinded.meta.refund != null ? num(rescinded.meta.refund) : null;
-        }
+        else if (h.type === "Cancellation") change = -num(m.refund);
       }
       row.premiums = [];
       if (change != null) {
@@ -956,7 +921,7 @@
 
       /* Subtype rows: exactly one of these is filled for a transaction of that kind. */
       row.cancellation = null; row.endorsement = null; row.reinstatement = null; row.premium_audit = null;
-      if (h.type === "Cancellation" && !m.reversal) {
+      if (h.type === "Cancellation") {
         var termRow = PAS.termOnDate(p, h.date) || (p.terms || [])[(p.terms || []).length - 1];
         var view = Object.assign({}, p, termRow ? { effectiveDate: termRow.effectiveDate, expirationDate: termRow.expirationDate, premium: termRow.premium == null ? p.premium : termRow.premium } : {});
         var cq = PAS.cancelQuote(view, m.reason || "Insured Request", m.initiatedBy || "Insured", h.date, { typeOverride: m.cancelType || m.typeOverride, dnocServedOn: m.dnocServedOn });
@@ -1242,7 +1207,7 @@
   PAS.erdReasonCodeOf = reasonCode;
   PAS.ERD_TXN_TYPE_LABELS = {
     "new": "New business", renew: "Renewal", endorse: "Endorsement", cancel: "Cancellation", reinstate: "Reinstatement",
-    audit: "Premium audit", reverse: "Reversal", correct: "Correction", rescind_cancellation: "Rescinded cancellation",
+    audit: "Premium audit", correct: "Correction",
   };
   /* Where a ledger row lives in the ERD. Policy transactions are policy_transaction; the rest belong
      to the submission, underwriting, bind and servicing tables. */
@@ -1261,7 +1226,7 @@
      request") while the data underneath stays mapped to the ERD exactly. */
   var VALUE_WORDS = {
     "new": "New business", renew: "Renewal", endorse: "Endorsement", cancel: "Cancellation", reinstate: "Reinstatement",
-    audit: "Premium audit", reverse: "Reversal", correct: "Correction", rescind_cancellation: "Rescinded cancellation",
+    audit: "Premium audit", correct: "Correction",
     new_business: "New business", within_authority: "Within authority", uw_review: "Underwriting review",
     mga: "MGA", mga_fee: "MGA fee", uw: "Underwriting", lob: "Line of business", holder: "Named insured",
     sl_tax: "Surplus lines tax", per_term: "Per term", pre_bind: "Pre-bind", post_bind: "Post-bind",
@@ -1284,7 +1249,7 @@
     txn_premium_id: "ID", written_premium_change: "Written premium change", earning_start: "Earning from", earning_end: "Earning to",
     fiscal_period: "Month", earned_to_date: "Earned to date", limit_bucket_id: "ID", limit_type: "Limit", limit_basis: "Basis",
     limit_amount: "Amount", eroded_by_payments: "Paid against it", requirement_stage: "Stage", blocks_bind: "Blocks issue",
-    authority_check_result: "Authority check", cancelled_transaction_id: "Cancellation reversed", has_lapse: "Lapse",
+    authority_check_result: "Authority check", cancelled_transaction_id: "Cancellation", has_lapse: "Lapse",
     return_before_penalty: "Return premium before penalty", short_rate_penalty: "Short-rate penalty", net_refund: "Net refund",
     notice_sent_date: "Notice sent", old_value: "Before", new_value: "After", rating: "Affects rating", uw: "Affects underwriting",
     forms: "Affects forms", billing: "Affects billing", from_status: "From", to_status: "To", changed_at: "When", changed_by: "By",
@@ -1312,7 +1277,7 @@
   };
   PAS.displayNote = function (n) { return n; };
   /* A ledger row's business type, as it is recorded: Reissue is recorded as a correction, a
-     transfer as an endorsement, a rescind as a rescinded cancellation. */
+     transfer as an endorsement. */
   PAS.recordedAsLabel = function (p, h) {
     var t = erdTxnType(p, h);
     return t ? VALUE_WORDS[t] : null;

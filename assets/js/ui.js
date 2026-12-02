@@ -994,7 +994,7 @@
       var minRec = PAS.COMMENT_MIN_RECOMMENDED || 20;
       var action = opts.action || "Confirm";
       var tone = opts.tone || (action === "Decline" ? "red" : action === "Approve" || action === "Issue" ? "green" : "indigo");
-      var warning = opts.warning || (PAS.DECISION_WARNINGS && PAS.DECISION_WARNINGS[action]) || "This action is recorded permanently and cannot be easily reversed.";
+      var warning = opts.warning || (PAS.DECISION_WARNINGS && PAS.DECISION_WARNINGS[action]) || "This action is recorded permanently and cannot be undone.";
 
       var overlay = h("div", { class: "decision-modal-overlay", role: "presentation" });
       var modal = h("div", { class: "decision-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "decision-modal-title" });
@@ -1055,14 +1055,14 @@
         modal.appendChild(field({ label: "Category", hint: "Routes this to the right team — one dropdown instead of a separate button per issue type." }, categorySelect));
       }
 
-      /* §10.16 typed confirmation: for the handful of actions that are genuinely hard to reverse
+      /* §10.16 typed confirmation: for the handful of actions with the heaviest consequences
          (cancelling a bound policy, for example), requiring the record ID to be retyped is extra
          friction the framework says to spend specifically where the risk justifies it — not on
          every decision, which is why this is opt-in via opts.typedConfirm rather than default. */
       var typedInput = null;
       if (opts.typedConfirm) {
         typedInput = h("input", { class: "field-input", type: "text", autocomplete: "off", spellcheck: "false" });
-        modal.appendChild(field({ label: "Type " + opts.typedConfirm + " to confirm", hint: "This action is hard to reverse — retype the record ID to proceed." }, typedInput));
+        modal.appendChild(field({ label: "Type " + opts.typedConfirm + " to confirm", hint: "This action cannot be undone — retype the record ID to proceed." }, typedInput));
         typedInput.addEventListener("input", sync);
       }
 

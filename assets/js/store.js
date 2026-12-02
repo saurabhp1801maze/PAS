@@ -1650,7 +1650,7 @@ var CLAIMS_BY_ID = {
     "/reinstatements": "policyReinstated", "/renewals": "policyRenewed", "/non-renewal": "policyNonRenewed",
     "/transfers": "policyTransferred",
     "/service-requests": "serviceRequestLogged", "/approve": "transactionApproved",
-    "/reject": "transactionRejected", "/reverse": "transactionReversed",
+    "/reject": "transactionRejected",
     "/underwriting-decision": "underwritingDecided", "/documents": "documentGenerated",
     "/dnoc": "dnocServed",
   };
@@ -1658,7 +1658,7 @@ var CLAIMS_BY_ID = {
     policyIssued: ["Billing", "Documents", "Reinsurance"], policyCancelled: ["Billing", "Claims", "Documents"],
     policyRenewed: ["Billing", "Documents"], policyEndorsed: ["Billing", "Documents"],
     policyReinstated: ["Billing", "Claims"], documentGenerated: ["Documents"], underwritingDecided: ["CRM"],
-    transactionApproved: ["Billing"], transactionRejected: ["CRM"], transactionReversed: ["Billing"],
+    transactionApproved: ["Billing"], transactionRejected: ["CRM"],
     policyNonRenewed: ["CRM", "Documents"], serviceRequestLogged: ["CRM"],
     policyTransferred: ["Billing", "Documents", "CRM", "Reinsurance"],
     dnocServed: ["Documents", "CRM", "Billing"],
@@ -1697,7 +1697,7 @@ var CLAIMS_BY_ID = {
   };
   PAS.statusLabel = function (status) { return PAS.STATUS_LABELS[status] || status; };
   /* Same idea, one level down: the *transaction* ledger's own status badge (Completed/Pending/
-     Rejected/Reversed — module-agnostic, PAS.TXN_TONE) also gets real terms where a (module,
+     Rejected — module-agnostic, PAS.TXN_TONE) also gets real terms where a (module,
      status) pair maps unambiguously to one — pulled from the same reference table. Deliberately
      narrow: only pairs verified against the actual code paths that produce them (e.g. an
      "Underwriting" transaction's own status is always "Completed" for both Approve and Decline —
@@ -1713,7 +1713,7 @@ var CLAIMS_BY_ID = {
     var m = TXN_STATUS_LABELS[txnType];
     return (m && m[status]) || status || "Completed";
   };
-  PAS.TXN_TONE = { Completed: "green", Pending: "amber", Rejected: "red", Reversed: "violet" };
+  PAS.TXN_TONE = { Completed: "green", Pending: "amber", Rejected: "red" };
   PAS.MODULE_TONE = { Submission: "blue", Underwriting: "violet", Bind: "amber", Issuance: "indigo", Endorsement: "amber", Cancellation: "red", Reinstatement: "green", Renewal: "blue", Servicing: "violet", Transfer: "indigo" };
   PAS.MODULE_ICON = { Submission: "inbox", Underwriting: "clipboard-check", Bind: "shield-check", Issuance: "stamp", Endorsement: "edit-3", Cancellation: "x-circle", Reinstatement: "rotate-ccw", Renewal: "refresh-cw", Servicing: "headphones", Transfer: "send" };
 
@@ -1771,7 +1771,6 @@ var CLAIMS_BY_ID = {
       ["GET", "/api/v1/transactions?status=pending", "Cross-type index of held transactions.", "Backs Pending approvals; a held transaction leaves the policy untouched."],
       ["POST", "/api/v1/transactions/{txnId}/approve", "Commits a held transaction.", "The single write path for every decision desk."],
       ["POST", "/api/v1/transactions/{txnId}/reject", "Declines a held transaction.", "The policy is left exactly as it was."],
-      ["POST", "/api/v1/transactions/{txnId}/reverse", "Appends a compensating reversal row.", "Today this flips the ledger status only — it does not yet unwind the policy-level effect."],
     ] },
     { resource: "Renewals & documents", base: "/api/v1", endpoints: [
       ["GET", "/api/v1/renewals/upcoming", "Policies inside the notice window.", "Window is RENEWAL_LEAD_DAYS wide."],
@@ -2199,12 +2198,12 @@ var CLAIMS_BY_ID = {
     try { return JSON.parse(raw); } catch (e) { return null; }
   };
   PAS.DECISION_WARNINGS = {
-    Approve: "This applies the decision to the policy. It cannot be easily undone — a reversal is a new compensating ledger entry and does not unwind premium or status automatically.",
+    Approve: "This applies the decision to the policy. It cannot be undone: a completed transaction is final, and any later change is a new transaction.",
     Decline: "This rejects the request. The policy is left as it stands. The comment is retained for disclosure and audit and cannot be edited later.",
     Escalate: "This does not decide the file. It records an escalation to a senior underwriter and leaves the request pending.",
     "Request More Information": "This does not decide the file. It records a request for information and leaves the request pending until the file is complete.",
     "Escalate/Request more info": "This does not decide the file. It records an escalation or a request for more information and leaves the request pending until it is resolved.",
-    Issue: "Issuing creates the formal contract and generates documents. Cover moves from provisional to in-force. This cannot be easily reversed.",
+    Issue: "Issuing creates the formal contract and generates documents. Cover moves from provisional to in-force. This cannot be undone.",
   };
 
   PAS.getPolicies = loadPolicies;
@@ -2573,15 +2572,6 @@ var CLAIMS_BY_ID = {
           return h.id === tid ? withAudit(h, audit, { status: ok ? "Completed" : "Rejected", detail: detail }) : h;
         }),
       });
-    });
-  };
-  PAS.reverseTxn = function (pid, tid) {
-    return patch(pid, function (p) {
-      var o = p.history.find(function (h) { return h.id === tid; });
-      if (!o) return p;
-      var newHistory = p.history.map(function (h) { return h.id === tid ? Object.assign({}, h, { status: "Reversed" }) : h; });
-      newHistory = newHistory.concat([{ id: uid("TXN"), seq: p.history.length + 1, date: todayISO(), recordedAt: new Date().toISOString(), status: "Completed", user: "You", termNumber: p.termNumber, reversesTransactionId: o.id, type: o.type, title: "Reversal of " + o.title, detail: "Compensating reversal of transaction #" + o.seq + ". The original row is retained unchanged.", meta: Object.assign({}, o.meta, { reversal: true }) }]);
-      return Object.assign({}, p, { history: newHistory });
     });
   };
 })(window);

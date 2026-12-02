@@ -12,7 +12,7 @@
     ["Policy Change", "A mid-term alteration to an in-force contract — the endorsement.", true, "Endorsement desk", "Endorsement, with its change type and the new version"],
     ["Renewal", "A new term on the same policy, re-underwritten and re-priced.", true, "Renewal desk", "Renewal case → renewal offer → new term"],
     ["Cancellation", "Cover ends before the term does, on one of three bases.", true, "Cancellation desk", "Cancellation, with earned premium, penalty and net refund"],
-    ["Reinstatement", "A cancelled policy is restored, inside a limited window.", true, "Reinstatement desk", "Reinstatement, linked to the cancellation it reverses and any lapse"],
+    ["Reinstatement", "A cancelled policy is restored, inside a limited window.", true, "Reinstatement desk", "Reinstatement, linked to the cancellation it follows and any lapse"],
     ["Rewrite (Transfer)", "A change of named insured — same policy ID, same term, same ledger, only the holder changes.", true, "Transfer desk", "Endorsement — change of named insured"],
     ["Reissue", "Correct a document without altering coverage terms.", false, "Not built", "Correction"],
   ];

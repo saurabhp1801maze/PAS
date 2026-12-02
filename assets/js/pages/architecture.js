@@ -104,7 +104,6 @@
         ["Event ordering across policies", ui.pill("red", "Not guaranteed"), "Only per-aggregate order is meaningful. Do not build a consumer that assumes global sequence."],
         ["Exactly-once processing", ui.pill("red", "Not offered"), "Cannot be, without a distributed transaction. Idempotency is the consumer's job, not the bus's."],
         ["Concurrent write safety", ui.pill("green", "Guaranteed"), "ETag plus If-Match. A second writer gets 412 rather than silently clobbering."],
-        ["Reversal restores prior state", ui.pill("red", "Not yet"), "reverseTxn appends a compensating ledger row but does not unwind the premium, term or status. Open gap."],
       ],
       wrapCells: true,
     }));

@@ -229,7 +229,7 @@ every desk's decision screen ultimately writes to.
 | `policy_id` | FK → `policies` | |
 | `seq` | int | Monotonic **per policy** — never reused, never resequenced |
 | `type` | enum | Submission / Underwriting / Bind / Issuance / Endorsement / Cancellation / Reinstatement / Renewal / Servicing |
-| `status` | enum | Pending → Completed \| Rejected \| Reversed |
+| `status` | enum | Pending → Completed \| Rejected. A completed transaction is final |
 | `effective_date` | date | Business date the change applies from |
 | `recorded_at` | timestamptz | System date it was entered — bitemporal pair with `effective_date` |
 | `initiated_by` | enum | Insured / Broker-Producer / Underwriter / System |
@@ -237,7 +237,7 @@ every desk's decision screen ultimately writes to.
 | `submitted_on` | date | When the originating request arrived (may predate `recorded_at`) |
 | `title` / `detail` | text | Human-readable summary shown on desks and the ledger |
 | `meta` | jsonb | Type-specific payload; normalized detail tables (below, per-flow) exist alongside this for reporting joins, not instead of it |
-| `reverses_transaction_id` | FK → `transactions`, nullable | Set on a compensating reversal row |
+| `reverses_transaction_id` | FK → `transactions`, nullable | In the ERD; always empty here, because nothing is ever reversed |
 | `approved_by_user_id` | FK → users, nullable | Who decided it |
 
 **`documents`** — versioned artefacts; metadata only, the bytes live in Blob Storage.
@@ -297,7 +297,6 @@ shapes.
 | `GET` | `/api/v1/policies/{policyId}` | Single aggregate, returned with an `ETag` for optimistic concurrency |
 | `GET` | `/api/v1/policies/{policyId}/transactions` | That policy's ledger, in `seq` order |
 | `GET` | `/api/v1/transactions?status=pending` | Cross-type index behind the Pending Approvals page |
-| `POST` | `/api/v1/transactions/{txnId}/reverse` | Appends a compensating reversal row (see the reversal gap noted per-flow — today this does not undo the underlying policy-level effect, only the ledger status) |
 | `POST` | `/api/v1/policies/{policyId}/documents` | Renders and stores a new document version |
 | `GET` | `/api/v1/documents` | Document metadata across the book |
 
@@ -310,7 +309,7 @@ shapes.
 | Simulated API + domain event + consumer fan-out | Implemented (`useApiLog`, `EVENT_FOR`, `CONSUMERS`) |
 | Document versioning | Implemented for issue/cancel/renew; not yet wired to endorsement approval |
 | Endorsement premium actually applied on approval | **Fixed** (was a no-op; see [endorsement.md](./endorsement.md)) |
-| Compensating reversal that undoes the real policy-level effect | **Gap** — `reverseTxn` only appends a ledger marker today, see [endorsement.md](./endorsement.md) |
+| Reversal | **Not offered** — a completed transaction is final; any later change is a new transaction |
 | Renewal date rollover | **Fixed** — advances by calendar year via `addYears`, not a fixed 365-day add; see [renewal.md](./renewal.md) |
 | Underwriting risk score independent of premium, three orthogonal referral gates | **Fixed** — score is now built from claims/change history, not premium; see [underwriting.md](./underwriting.md) |
 | Seeded score/refund figures duplicated (and could disagree with) the live formulas | **Fixed** — pending transactions no longer store a score or refund; both are derived on read |

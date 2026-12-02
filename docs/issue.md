@@ -87,7 +87,7 @@ Either path — automatic or the manual fallback — runs the same compound oper
 3. Generates two documents — a Policy schedule and a Certificate of insurance, both version 1.
 4. (In the target architecture) publishes `policyIssued` to Billing, Documents and Reinsurance.
 
-Nothing here is reversible through a simple undo — see the reversal gap in
+Issuing is final. A later change to the policy is a new transaction — see
 [common.md](./common.md).
 
 ## What's implemented, and what's a placeholder

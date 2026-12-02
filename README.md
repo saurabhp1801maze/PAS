@@ -68,7 +68,6 @@ Bound (from UW) → Issue → Active (in-force)
 | **Renewal** | Process renewal into next term or record non-renewal | Yes |
 | **Transfer** | Change named insured while preserving policy continuity | Yes |
 | **Servicing log** | Record a service request against the policy (no financial change) | Yes |
-| **Reversal** | Record a compensating ledger entry | Partial — ledger only, policy state not fully unwound |
 | **Quote import** | Turn a pasted rating-engine quote (JSON) into a real Active policy | Yes — step-progress (Verifying/Generating/Issuing), autofills named insured/producer/effective date/sum insured from the quote |
 
 ### Quote-to-policy-to-invoice flow
@@ -99,7 +98,7 @@ A rating-engine hand-off is simulated end to end from **Integration → Import q
 | **Document records** | Policy schedules, certificates, notices tracked with version numbers |
 | **Global search** | Find any policy, or matching **Customer** (with every policy they hold), by ID, insured name, or broker from any screen |
 | **Dirty-state guard** | Unsaved form fields trigger a real leave-page warning |
-| **Typed confirmation** | Hard-to-reverse decisions (e.g. cancellation approval) require typing the record ID to confirm |
+| **Typed confirmation** | High-consequence decisions (e.g. cancellation approval) require typing the record ID to confirm |
 
 ### PAS business rules (admin-side)
 
@@ -217,8 +216,8 @@ The seeded book (1,108 policies) has every lifecycle scenario on file before any
 | Renewal notice sent, renewal pending | POL-2026-08803 |
 | Renewal declined by the insured · non-renewed by the insurer | POL-2026-08804 · POL-2026-0311 |
 | Premium audit (final, after expiry) | POL-2026-08805 |
-| Reversal of a mistaken endorsement | POL-2026-08806 |
-| Cancellation rescinded | POL-2026-08807 |
+| Address corrected by a second endorsement | POL-2026-08806 |
+| Non-payment cancellation declined (paid during the notice period) | POL-2026-08807 |
 | Correction (schedule reissued) | POL-2026-08808 |
 | Rewrite (old → new) | POL-2026-08809 → POL-2026-08810 |
 | Split (parent → new owner) | POL-2026-08811 → POL-2026-08812 |

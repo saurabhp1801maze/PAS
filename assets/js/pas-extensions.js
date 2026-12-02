@@ -26,11 +26,6 @@
       desc: "Regenerate policy documents without changing coverage terms.",
       statuses: ["Active"],
     },
-    Rescind: {
-      label: "Rescind", icon: "corner-up-left", tone: "violet",
-      desc: "Undo a recent transaction within the admin rescind window.",
-      statuses: ["Active", "Cancelled", "Bound"],
-    },
     Audit: {
       label: "Premium audit", icon: "clipboard-check", tone: "amber",
       desc: "Record a mid-term premium adjustment on the policy (amount supplied by Rating module).",
@@ -63,21 +58,17 @@
 
   PAS.EVENT_FOR["/rewrites"] = "policyRewritten";
   PAS.EVENT_FOR["/reissues"] = "policyReissued";
-  PAS.EVENT_FOR["/rescinds"] = "transactionRescinded";
   PAS.EVENT_FOR["/audits"] = "premiumAudited";
   PAS.EVENT_FOR["/lapses"] = "policyLapsed";
   PAS.EVENT_FOR["/splits"] = "policySplit";
   PAS.EVENT_FOR["/merges"] = "policyMerged";
   PAS.CONSUMERS.policyRewritten = ["Billing", "Documents", "Reinsurance"];
   PAS.CONSUMERS.policyReissued = ["Documents"];
-  PAS.CONSUMERS.transactionRescinded = ["Billing"];
   PAS.CONSUMERS.premiumAudited = ["Billing"];
   PAS.CONSUMERS.policyLapsed = ["Billing", "CRM"];
   PAS.CONSUMERS.policySplit = ["Billing", "Documents"];
   PAS.CONSUMERS.policyMerged = ["Billing", "Documents"];
 
-  var RESCIND_WINDOW_DAYS = 7;
-  PAS.RESCIND_WINDOW_DAYS = RESCIND_WINDOW_DAYS;
 
   function endorsementOrderingWarning(policy, effectiveDate) {
     var pending = policy.history.filter(function (h) {
@@ -106,7 +97,6 @@
       var titles = {
         Rewrite: "Rewrite requested — awaiting decision",
         Reissue: "Reissue requested — awaiting decision",
-        Rescind: "Rescind requested — awaiting decision",
         Audit: "Premium audit requested — awaiting decision",
         Lapse: "Lapse requested — awaiting decision",
         Split: "Policy split requested — awaiting decision",
@@ -163,9 +153,6 @@
             PAS._docRecord("Certificate of insurance", "Certificate", ver, txnId),
           ]),
         });
-      }
-      if (type === "Rescind" && meta.targetTxnId) {
-        return PAS._rescindTxnOnPolicy(next, meta.targetTxnId, txnId);
       }
       if (type === "Audit") {
         var delta = Number(meta.premiumDelta) || 0;
@@ -759,26 +746,6 @@
   };
 
   /* =============================================================================
-     SECTION F — Cancellation rescind
-     ============================================================================= */
-  PAS.rescindCancellation = function (policyId, cancelTxnId) {
-    return PAS._patchPolicy(policyId, function (p) {
-      var txn = p.history.find(function (h) { return h.id === cancelTxnId && h.type === "Cancellation" && h.status === "Completed"; });
-      if (!txn || daysBetween(txn.date, todayISO()) > RESCIND_WINDOW_DAYS) return p;
-      if (p.status !== "Cancelled") return p;
-      return Object.assign({}, p, {
-        status: "Active",
-        history: p.history.concat([{
-          id: uid("TXN"), seq: p.history.length + 1, date: todayISO(), recordedAt: new Date().toISOString(),
-          status: "Completed", user: PAS.getPasAdminIdentity(), type: "Rescind",
-          title: "Cancellation rescinded", detail: "Cancellation txn #" + txn.seq + " rescinded within " + RESCIND_WINDOW_DAYS + "-day window.",
-          meta: { rescindsTxnId: cancelTxnId },
-        }]),
-      });
-    });
-  };
-
-  /* =============================================================================
      SECTION G — Renewal administration
      ============================================================================= */
   PAS.createRenewalOffer = function (policyId, offeredPremium) {
@@ -977,20 +944,6 @@
     PAS._savePolicies(list);
   };
 
-  PAS._rescindTxnOnPolicy = function (p, targetTxnId, rescindTxnId) {
-    var target = p.history.find(function (h) { return h.id === targetTxnId; });
-    if (!target || daysBetween(target.date, todayISO()) > RESCIND_WINDOW_DAYS) return p;
-    var history = p.history.map(function (h) {
-      if (h.id === targetTxnId) return Object.assign({}, h, { status: "Reversed" });
-      return h;
-    });
-    history = history.map(function (h) {
-      if (h.id === rescindTxnId) return h;
-      return h;
-    });
-    return Object.assign({}, p, { history: history });
-  };
-
   /* Wrap getPolicies to ensure structure on read */
   var _origGetPolicies = PAS.getPolicies;
   PAS.getPolicies = function () {
@@ -1143,16 +1096,6 @@
     });
   };
 
-  /* Full reversal — unwind policy status when reversing issuance/cancellation */
-  var _reverseTxn = PAS.reverseTxn;
-  PAS.reverseTxn = function (pid, tid) {
-    var p = PAS.getPolicy(pid);
-    var o = p && p.history.find(function (h) { return h.id === tid; });
-    _reverseTxn(pid, tid);
-    if (o && o.type === "Cancellation" && p.status === "Cancelled") {
-      PAS._patchPolicy(pid, function (pol) { return Object.assign({}, pol, { status: "Active" }); });
-    }
-  };
 
   PAS.checkBinderExpiries();
 })(window);

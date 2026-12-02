@@ -94,7 +94,7 @@ shown — see Known gaps.
   of them feed this field today.
 - **Product-scoped windows**, replacing the single global constant, are the direct prerequisite for
   fixing the Term Life mismatch above.
-- **Reversal is cosmetic**, same shared gap as cancellation and renewal — see
+- **No reversal.** A completed reinstatement is final, like every other transaction — see
   [common.md](./common.md).
 
 ## Database tables used

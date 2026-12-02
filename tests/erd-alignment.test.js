@@ -287,13 +287,10 @@ check("policy_cancellation carries the same refund the desk computed", canRow &&
 check("the cancellation's written premium is the refund, split across coverages", canTx && canTx.premiums.length > 0 &&
   canTx.premiums.reduce(function (s, r) { return s + r.written_premium_change; }, 0) === canTx.written_premium_change);
 
-console.log("\n=== reversal records which transaction it reverses ===");
-P.reverseTxn(cPol.id, cPend.id);
-var rAfter = P.getPolicy(cPol.id);
-var rRow = rAfter.history.slice(-1)[0];
-check("the reversal row stores reversesTransactionId", rRow.reversesTransactionId === cPend.id);
-var rTx = P.policyTransactions(rAfter).find(function (t) { return t.policyTransactionId === rRow.id; });
-check("policy_transaction shows it as reverse, pointing at the original", rTx && rTx.transactionType === "reverse" && rTx.reversesTransactionId === cPend.id);
+console.log("\n=== nothing is ever reversed ===");
+check("there is no reverse or rescind action", P.reverseTxn === undefined && P.rescindCancellation === undefined && !(P.ADVANCED_TXN_TYPES && P.ADVANCED_TXN_TYPES.Rescind));
+check("the completed cancellation stays completed", P.getPolicy(cPol.id).history.find(function (h) { return h.id === cPend.id; }).status === "Completed");
+check("no transaction points at one it reverses", P.policyTransactions(P.getPolicy(cPol.id)).every(function (t) { return t.reversesTransactionId === null && t.transactionType !== "reverse"; }));
 
 console.log("\n=== policy_condition ===");
 var condPol = tAfter;
@@ -549,8 +546,8 @@ seedHas("reinstatement with a gap in cover", function (p, r) { return r.transact
 seedHas("reinstatement with no gap", function (p, r) { return r.transactions.some(function (t) { return t.reinstatement && !t.reinstatement.has_lapse; }); });
 seedHas("transfer of named insured", function (p) { return ledger(p, "Transfer"); });
 seedHas("premium audit", function (p, r) { return !!txnOf(r, "audit"); });
-seedHas("reversal", function (p, r) { return !!txnOf(r, "reverse"); });
-seedHas("rescinded cancellation", function (p, r) { return !!txnOf(r, "rescind_cancellation"); });
+seedHas("cancellation declined during the notice period", function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Cancellation" && h.status === "Rejected" && h.meta && h.meta.dnocServedOn; }); });
+seedHas("value corrected by a second endorsement", function (p) { return p.history.filter(function (h) { return h.type === "Endorsement" && h.status === "Completed"; }).length >= 2; });
 seedHas("correction (reissue)", function (p, r) { return !!txnOf(r, "correct"); });
 ["Rewrite", "Split", "Merge"].forEach(function (k) {
   seedHas(k.toLowerCase() + " linked to its related policy", function (p) { return ledger(p, k, "Completed") && p.relatedPolicies.length > 0; });
@@ -575,9 +572,10 @@ check("a renewal notice is not a renewal: no new term, no renew transaction", nt
 check("S.isCompletedRenewal skips the notice", nt.p.history.filter(S.isCompletedRenewal).length === 0 && nt.p.history.some(function (h) { return h.meta && h.meta.renewalNotice; }));
 var rs = seedRec("POL-2026-08807");
 var rsCancel = rs.r.transactions.find(function (t) { return t.transaction_type === "cancel"; });
-var rsRescind = txnOf(rs.r, "rescind_cancellation");
-check("rescinding a cancellation gives back the premium it took off", rsRescind.written_premium_change === -rsCancel.written_premium_change && rsRescind.written_premium_change > 0, rsCancel.written_premium_change + " / " + rsRescind.written_premium_change);
-check("after the rescind the version in force is active again", S.currentVersion(rs.p).snapshot.status === "Active");
+check("a declined cancellation is kept as rejected, moves no premium, and the policy stays active", rsCancel && rsCancel.status === "rejected" && rsCancel.written_premium_change === null && S.currentVersion(rs.p).snapshot.status === "Active");
+var seedAll = S.getPolicies();
+check("no seed transaction is Reversed, and none reverses another", seedAll.every(function (p) { return p.history.every(function (h) { return h.status !== "Reversed" && !(h.meta && (h.meta.reversal || h.meta.rescindsTxnId)); }); }) &&
+  seedAll.every(function (p) { return S.policyRecord(p).transactions.every(function (t) { return t.reverses_transaction_id === null; }); }));
 var cr = txnOf(seedRec("POL-2026-08808").r, "correct");
 check("a correction supersedes the issue transaction and does not reverse it", cr.supersedes_transaction_id && cr.reverses_transaction_id === null);
 var sp = seedRec("POL-2026-08811"), spChild = S.getPolicy("POL-2026-08812");

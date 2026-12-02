@@ -219,9 +219,8 @@ table. It has not yet been fixed; it needs a product-scoped rate table (see
   desk's tooltip describes is narrated, not backed by a real Billing integration.
 - **One flat penalty rate for every product.** `penaltyPct: 0.1` in `CANCEL_TYPES["Short-Rate"]` is
   shared by Commercial Property, Auto, Home Owners, Marine Cargo, Group Health and Term Life alike.
-- **Reversal is cosmetic.** Reversing a completed cancellation from the Audit logs flips
-  the ledger status but does not restore the policy to `Active` or claw back the refund. Shared gap,
-  see [common.md](./common.md).
+- **No reversal.** A completed cancellation is final. Putting the policy back in force is a new
+  Reinstatement transaction, never an undo. See [common.md](./common.md).
 
 ## Database tables used
 

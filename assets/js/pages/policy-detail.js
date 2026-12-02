@@ -740,16 +740,12 @@
       body.push(ui.h("div", { class: "field-hint mb-9" }, [document.createTextNode("Showing term " + termFilter + " only. "), goLink("Show every term", tabHref(policy.id, "transactions"))]));
     }
     body.push(ui.dataTable({
-      columns: [{ label: "Seq", what: "Order within this policy's ledger." }, "Date", "Type", { label: "Recorded as", what: "How this row is recorded on the policy.", why: "A transfer is recorded as an endorsement, a reissue as a correction, a reversal as a reversal. Underwriting, bind and submission rows are not policy transactions." }, { label: "Term", what: "The term the row was written in." }, { label: "Version", what: "The policy version this transaction opened, if it changed the policy." }, { label: "Status", what: "Whether this transaction has been applied." }, "Detail", "By", ""],
+      columns: [{ label: "Seq", what: "Order within this policy's ledger." }, "Date", "Type", { label: "Recorded as", what: "How this row is recorded on the policy.", why: "A transfer is recorded as an endorsement, a reissue as a correction. Underwriting, bind and submission rows are not policy transactions." }, { label: "Term", what: "The term the row was written in." }, { label: "Version", what: "The policy version this transaction opened, if it changed the policy." }, { label: "Status", what: "Whether this transaction has been applied." }, "Detail", "By", ""],
       rows: rows.map(function (r) {
         var x = r.h;
         var recordedAs = PAS.recordedAsLabel(policy, x);
         var ver = PAS.versionOfTxn(policy, x.id);
         var detail = ui.h("span", { style: { fontSize: "12px", color: "var(--color-ink-secondary)", whiteSpace: "normal", display: "inline-block", maxWidth: "420px" } }, x.detail);
-        if (x.reversesTransactionId) {
-          var orig = policy.history.find(function (o) { return o.id === x.reversesTransactionId; });
-          if (orig) detail.appendChild(document.createTextNode(" Reverses #" + orig.seq + "."));
-        }
         if (x.meta && x.meta.outOfSequence) detail.appendChild(document.createTextNode(" Out of sequence."));
         return [ui.h("span", { style: { fontFamily: "var(--mono)", fontSize: "11.5px", color: "var(--color-muted)" } }, "#" + x.seq), x.date, ui.modulePill(x.type),
           recordedAs ? ui.h("span", { class: "erd-ref", title: "Reason: " + PAS.displayValue(PAS.erdReasonCodeOf(x)) }, recordedAs) : "—",
@@ -892,7 +888,7 @@
   var STATUS_TONES = {
     current: "green", superseded: "gray", active: "green", completed: "green", satisfied: "green", delivered: "green", accepted: "green", bound: "green", issued: "green",
     pending: "amber", open: "amber", offered: "amber", uw_review: "amber", dispatched: "blue", negotiating: "amber", referred: "amber",
-    rejected: "red", breached: "red", failed: "red", declined: "red", nonrenewed: "red", cancelled: "red", reversed: "gray", waived: "gray", expired: "gray", lapsed: "gray",
+    rejected: "red", breached: "red", failed: "red", declined: "red", nonrenewed: "red", cancelled: "red", waived: "gray", expired: "gray", lapsed: "gray",
   };
   function rStatus(code) { return code ? ui.pill(STATUS_TONES[code] || "gray", rWord(code)) : "—"; }
   function rBlock(title, what, nodes, anchorName) {
@@ -942,7 +938,6 @@
       ["Recorded on", rDate(t.transaction_date)],
       ["Status", rStatus(t.status)],
       t.is_out_of_sequence ? ["Out of sequence", "Yes", "Effective before later changes, so it replaced the versions after it."] : null,
-      t.reverses_transaction_id ? ["Reverses", rId(t.reverses_transaction_id)] : null,
       t.supersedes_transaction_id ? ["Replaces", rId(t.supersedes_transaction_id)] : null,
       t.bind_request_id ? ["Bind request", rId(t.bind_request_id)] : null,
       t.source_quote_version_id ? ["Quote version", rId(t.source_quote_version_id)] : null,
@@ -960,7 +955,7 @@
       ["Change", rWord(e.endorsement_type)], ["Requested on", rDate(e.requested_date)], ["Requested by", e.requested_by_party_id ? rRef(e.requested_by_party_id, e.requested_by) : rWord(e.requested_by)],
     ])));
     if (r) body.push(rBlock("Reinstatement", "The cancellation this undoes, and any gap in cover.", rKvs([
-      ["Cancellation reversed", rId(r.cancelled_transaction_id)], ["Gap in cover", r.has_lapse ? rDate(r.lapse_from) + " → " + rDate(r.lapse_to) : "None"],
+      ["Cancellation", rId(r.cancelled_transaction_id)], ["Gap in cover", r.has_lapse ? rDate(r.lapse_from) + " → " + rDate(r.lapse_to) : "None"],
       ["Conditions met on", rDate(r.conditions_satisfied_date)], ["Reinstatement fee", rMoney(r.reinstatement_fee)],
       r.outstanding_premium_collected != null ? ["Outstanding premium collected", rMoney(r.outstanding_premium_collected)] : null,
     ])));

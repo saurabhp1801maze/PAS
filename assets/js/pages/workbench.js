@@ -2,13 +2,13 @@
 (function () {
   "use strict";
   var PAS = window.PAS, ui = PAS.ui;
-  var ALL_TYPES = ["All", "Submission", "Underwriting", "Bind", "Issuance", "Endorsement", "Cancellation", "Reinstatement", "Renewal", "Transfer", "Servicing", "Rewrite", "Reissue", "Rescind", "Audit", "Lapse", "Split", "Merge"];
+  var ALL_TYPES = ["All", "Submission", "Underwriting", "Bind", "Issuance", "Endorsement", "Cancellation", "Reinstatement", "Renewal", "Transfer", "Servicing", "Rewrite", "Reissue", "Audit", "Lapse", "Split", "Merge"];
   /* The only four things a Broker or MGA can actually raise from a desk (see the four Decision
      desks pages) — Submission, Underwriting, Bind, Issuance and every other internal/ops-only
      transaction type never appears as something they requested, so a scoped role's ledger is
      narrowed to just these instead of surfacing machinery they have no part in. */
   var REQUEST_TYPES = ["Endorsement", "Cancellation", "Reinstatement", "Renewal"];
-  var STATUSES = ["All", "Completed", "Pending", "Rejected", "Reversed"];
+  var STATUSES = ["All", "Completed", "Pending", "Rejected"];
 
   function render() {
     var spec = PAS.ROLES[PAS.getRole()] || {};
@@ -28,7 +28,7 @@
     page.appendChild(ui.kpiRow([
       { label: "Transactions", value: all.length, tip: "Complete ledger across the book." },
       { label: "Pending", value: all.filter(function (t) { return t.h.status === "Pending"; }).length, tone: "amber", tip: "Held, not applied." },
-      { label: "Reversed", value: all.filter(function (t) { return t.h.status === "Reversed"; }).length, tone: "violet", tip: "Superseded by a compensating row." },
+      { label: "Rejected", value: all.filter(function (t) { return t.h.status === "Rejected"; }).length, tone: "red", tip: "Declined, never applied." },
       { label: "Policies", value: policies.length, tip: "Aggregates in this ledger." },
     ]));
 
@@ -73,10 +73,10 @@
       tableContainer.appendChild(ui.dataTable({
         columns: [{ label: "Seq", what: "Monotonic order within the policy." }, "Policy", { label: "Type", what: "Kind of change." },
           { label: "Term", what: "The term the row was written in." },
-          { label: "Status", what: "Draft → Pending → Completed, or Rejected / Reversed.", rule: "Completed rows are never edited — corrections are new reversal rows." },
+          { label: "Status", what: "Pending → Completed, or Rejected.", rule: "A completed transaction is final. It is never edited or reversed; a later change is a new transaction." },
           { label: "Effective", what: "Business date the change applies from." },
           { label: "Recorded At", what: "System date and time it was entered.", why: "Storing both makes the ledger bitemporal and as-of queryable." },
-          { label: "User By", rule: "Read-only: this log records what happened; nothing is changed or reversed from here." }],
+          { label: "User By", rule: "Read-only: this log records what happened." }],
         rows: pageRows.map(function (t) {
           var seqSpan = ui.h("span", { style: { fontFamily: "var(--mono)", fontSize: "11.5px", color: "var(--color-muted)" } }, "#" + t.h.seq);
           var policyBtn = ui.h("button", { class: "btn ghost-link", style: { fontFamily: "var(--mono)", fontSize: "11.5px" } }, t.p.id);

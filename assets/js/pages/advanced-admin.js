@@ -1,4 +1,4 @@
-/* Advanced PAS admin desk — Rewrite, Reissue, Rescind, Audit, Lapse, Split, Merge */
+/* Advanced PAS admin desk — Rewrite, Reissue, Audit, Lapse, Split, Merge */
 (function () {
   "use strict";
   var PAS = window.PAS, ui = PAS.ui;
@@ -13,14 +13,13 @@
     page.appendChild(ui.pageHeader({
       icon: "layers", tone: "violet", title: "Advanced PAS Admin",
       sub: "Industry-standard policy administration transactions beyond core endorsements",
-      what: "Rewrite, reissue, rescind, premium audit, lapse, split and merge.",
+      what: "Rewrite, reissue, premium audit, lapse, split and merge.",
       why: "These are PAS-native admin actions — they change the policy record, not rate or underwrite it.",
     }));
 
     page.appendChild(ui.kpiRow([
       { label: "Awaiting decision", value: pending.length, tone: "amber" },
       { label: "Transaction types", value: TYPES.length, tone: "violet", tip: "Full Guidewire/Duck Creek PAS taxonomy coverage." },
-      { label: "Rescind window", value: PAS.RESCIND_WINDOW_DAYS + " days", tip: "Undo window for recent transactions." },
       { label: "Policies on book", value: policies.length },
     ]));
 
@@ -39,7 +38,7 @@
 
     var formPanel = ui.panel({ title: "Log advanced PAS transaction", what: "Select type and policy — held until admin approves." }, []);
     var body = formPanel.querySelector(".panel-body");
-    var extra = { txnType: TYPES[0], requestNote: "", premiumDelta: "", newHolder: "", mergePolicyId: "", targetTxnSeq: "" };
+    var extra = { txnType: TYPES[0], requestNote: "", premiumDelta: "", newHolder: "", mergePolicyId: "" };
 
     var typeSel = ui.h("select", { class: "field-input" });
     TYPES.forEach(function (t) { typeSel.appendChild(ui.h("option", { value: t }, PAS.ADVANCED_TXN_TYPES[t].label)); });
@@ -62,11 +61,6 @@
       if (extra.txnType === "Audit") meta.premiumDelta = Number(extra.premiumDelta) || 0;
       if (extra.txnType === "Split") { meta.newHolder = extra.newHolder; meta.splitPct = 0.5; }
       if (extra.txnType === "Merge") meta.mergePolicyId = extra.mergePolicyId;
-      if (extra.txnType === "Rescind") {
-        var pol = PAS.getPolicy(polSel.value);
-        var tgt = pol.history.find(function (h) { return String(h.seq) === String(extra.targetTxnSeq); });
-        if (tgt) { meta.targetTxnId = tgt.id; meta.targetTxnSeq = tgt.seq; }
-      }
       PAS.raiseAdvancedTxn(polSel.value, extra.txnType, meta);
       render();
     });
@@ -88,7 +82,7 @@
       var start = pendingPageIndex * pendingPageSize;
       var pageRows = rows.slice(start, start + pendingPageSize);
       pendingWrap.appendChild(ui.dataTable({
-        columns: ["Policy", "Type", { label: "Recorded as", what: "How this request is recorded on the policy once approved.", why: "A reissue is a correction, a rescind reverses the transaction it targets, an audit is a premium audit, a lapse or rewrite ends cover, a split or merge is an endorsement." }, "Effective", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours remaining before it breaches that commitment (demo clock, not the real calendar)." }, "Detail", ""],
+        columns: ["Policy", "Type", { label: "Recorded as", what: "How this request is recorded on the policy once approved.", why: "A reissue is a correction, an audit is a premium audit, a lapse or rewrite ends cover, a split or merge is an endorsement." }, "Effective", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours remaining before it breaches that commitment (demo clock, not the real calendar)." }, "Detail", ""],
         rows: pageRows.map(function (t) {
           var sla = PAS.getTxnSla(t.h);
           var recordedAs = PAS.recordedAsLabel(t.p, t.h);

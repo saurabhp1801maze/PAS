@@ -55261,9 +55261,9 @@ window.PAS_SEED_POLICIES = [
         "recordedAt": "2026-06-01T09:30:00.000Z",
         "type": "Endorsement",
         "title": "Endorsement applied: Address change",
-        "detail": "Garaging address changed.",
+        "detail": "Garaging address changed. The broker keyed the wrong unit number.",
         "user": "Broker portal",
-        "status": "Reversed",
+        "status": "Completed",
         "meta": {
           "changeType": "Address change",
           "materiality": "Minor",
@@ -55274,7 +55274,7 @@ window.PAS_SEED_POLICIES = [
           "requestNote": "Insured moved, update garaging address.",
           "addressChange": {
             "from": "1420 W Camelback Rd, Phoenix",
-            "to": "88 E Rio Salado Pkwy, Tempe"
+            "to": "88 E Rio Salado Pkwy Unit 14, Tempe"
           }
         }
       },
@@ -55284,19 +55284,23 @@ window.PAS_SEED_POLICIES = [
         "date": "2026-06-03",
         "recordedAt": "2026-06-03T09:30:00.000Z",
         "type": "Endorsement",
-        "title": "Reversal of Endorsement applied: Address change",
-        "detail": "Compensating reversal of transaction #2. The original row is retained unchanged. Change was keyed on the wrong policy.",
-        "user": "R. Okafor",
+        "title": "Endorsement applied: Address change",
+        "detail": "Unit number corrected by a new endorsement. The earlier change stays on the ledger as it happened.",
+        "user": "Broker portal",
         "status": "Completed",
         "meta": {
           "changeType": "Address change",
           "materiality": "Minor",
           "premiumImpact": 0,
-          "reversal": true,
-          "initiatedBy": "Underwriter",
-          "channel": "Internal review"
-        },
-        "reversesTransactionId": "TXN-S06B"
+          "initiatedBy": "Broker/Producer",
+          "channel": "Broker portal",
+          "submittedOn": "2026-06-03",
+          "requestNote": "Unit number should be 41, not 14.",
+          "addressChange": {
+            "from": "88 E Rio Salado Pkwy Unit 14, Tempe",
+            "to": "88 E Rio Salado Pkwy Unit 41, Tempe"
+          }
+        }
       }
     ],
     "id": "POL-2026-08806",
@@ -55352,53 +55356,33 @@ window.PAS_SEED_POLICIES = [
         "date": "2026-07-10",
         "recordedAt": "2026-06-30T09:30:00.000Z",
         "type": "Cancellation",
-        "title": "Cancellation approved",
-        "detail": "Approved. Pro-Rata basis, effective 2026-07-10. Refund on file.",
-        "user": "System",
-        "status": "Reversed",
+        "title": "Cancellation declined",
+        "detail": "Declined. Overdue premium received on 7 July, inside the notice period. Policy remains ACTIVE.",
+        "user": "L. Haddad",
+        "status": "Rejected",
         "meta": {
           "reason": "Non-Payment",
           "initiatedBy": "System",
           "channel": "Billing non-payment trigger",
           "submittedOn": "2026-06-30",
           "requiresDnoc": true,
-          "cancelType": "Pro-Rata",
-          "refund": 1221,
           "dnocServedOn": "2026-06-30",
           "decisionHistory": [
             {
-              "at": "2026-07-10T14:10:00.000Z",
+              "at": "2026-07-08T14:10:00.000Z",
               "user": "L. Haddad",
-              "action": "Approve",
-              "comment": "Notice period ran with no payment received."
+              "action": "Reject",
+              "comment": "Payment cleared 7 July; nothing left to cancel for."
             }
           ],
           "lastDecision": {
-            "at": "2026-07-10T14:10:00.000Z",
+            "at": "2026-07-08T14:10:00.000Z",
             "user": "L. Haddad",
-            "action": "Approve",
-            "comment": "Notice period ran with no payment received."
+            "action": "Reject",
+            "comment": "Payment cleared 7 July; nothing left to cancel for."
           }
         },
         "approvedBy": "L. Haddad"
-      },
-      {
-        "id": "TXN-S07C",
-        "seq": 3,
-        "date": "2026-07-14",
-        "recordedAt": "2026-07-14T09:30:00.000Z",
-        "type": "Rescind",
-        "title": "Cancellation rescinded",
-        "detail": "Cancellation txn #2 rescinded within the 7-day window. Overdue premium received on 13 July; cover continues with no gap.",
-        "user": "L. Haddad",
-        "status": "Completed",
-        "meta": {
-          "targetTxnId": "TXN-S07B",
-          "rescindsTxnId": "TXN-S07B",
-          "initiatedBy": "Underwriter",
-          "channel": "Internal review",
-          "requestNote": "Payment cleared 13 July."
-        }
       }
     ],
     "id": "POL-2026-08807",

@@ -2,7 +2,13 @@
 (function () {
   "use strict";
   var PAS = window.PAS, ui = PAS.ui;
-  var ALL_TYPES = ["All", "Submission", "Underwriting", "Bind", "Issuance", "Endorsement", "Cancellation", "Reinstatement", "Renewal", "Transfer", "Servicing", "Rewrite", "Reissue", "Audit", "Lapse", "Split", "Merge"];
+  /* Only policy transactions belong in the audit log — the ledger types that map to a
+     policy_transaction in the v4.25 ERD. Submission, Underwriting and Bind happen before there is
+     a policy, and Servicing changes nothing on it, so none of them is a policy transaction. */
+  var POLICY_TXN_TYPES = ["Issuance", "Endorsement", "Cancellation", "Reinstatement", "Renewal", "Transfer", "Rewrite", "Reissue", "Audit", "Lapse", "Split", "Merge"];
+  var ALL_TYPES = ["All"].concat(POLICY_TXN_TYPES);
+  /* A renewal notice is a letter, not a transaction: it opens no term. */
+  function isPolicyTxn(h) { return POLICY_TXN_TYPES.indexOf(h.type) !== -1 && !(h.meta && h.meta.renewalNotice); }
   /* The only four things a Broker or MGA can actually raise from a desk (see the four Decision
      desks pages) — Submission, Underwriting, Bind, Issuance and every other internal/ops-only
      transaction type never appears as something they requested, so a scoped role's ledger is
@@ -15,14 +21,14 @@
     var scoped = spec.scope && spec.scope !== "all" && spec.scope !== "none";
     var TYPES = scoped ? ["All"].concat(REQUEST_TYPES) : ALL_TYPES;
     var policies = PAS.getScopedPolicies();
-    var all = PAS.allTxns(policies);
+    var all = PAS.allTxns(policies).filter(function (t) { return isPolicyTxn(t.h); });
     if (scoped) all = all.filter(function (t) { return REQUEST_TYPES.indexOf(t.h.type) !== -1; });
     var typeF = "All", statusF = "All";
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({
       icon: "git-branch", tone: "blue", title: "Audit logs", sub: "The append-only ledger behind every policy",
-      what: scoped ? "Every Endorsement, Cancellation, Reinstatement and Renewal request on this book, in sequence — the four request types " + spec.label + " can raise." : "Every transaction of every type, in sequence.",
+      what: scoped ? "Every Endorsement, Cancellation, Reinstatement and Renewal request on this book, in sequence — the four request types " + spec.label + " can raise." : "Every policy transaction, in sequence. Submission, underwriting, bind and servicing are not policy transactions, so they are not listed here.",
       why: "Transactions, not modules, are the real unit of work after issue.",
     }));
     page.appendChild(ui.kpiRow([

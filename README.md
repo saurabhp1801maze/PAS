@@ -86,7 +86,7 @@ A rating-engine hand-off is simulated end to end from **Integration → Import q
 | **Policy detail** | Tabbed single-policy view where each kind of data has one home tab and everything else links to it: Cover (coverages, fees, conditions), Parties, Vehicles & drivers, Transactions (open any row for its full detail), Terms & renewals (open a term for its versions, limit and renewal), Premium & commission, Claims & risk, Quote & bind, Documents & notices. Laid out to match the Veridex v4.25 ERD |
 | **Policy document** | Full-detail, print/PDF-ready document per policy, generated on issue or import |
 | **Invoice** | Itemized invoice generated from the bound quote/policy premium, with Print, Download (JSON), and Send-to-accounts |
-| **Transactions** | Append-only history per policy, each row opening to its decision, premium, changes, status history and notices; workbench view across the whole book, scoped to the request types a Broker/MGA role can actually raise |
+| **Transactions** | Append-only history per policy, each row opening to its decision, premium, changes, status history and notices; Audit logs view across the whole book, scoped to the request types a Broker/MGA role can actually raise |
 | **Held transactions** | Pending changes leave the policy untouched until an admin approves or declines |
 | **Multi-level approval** | Supervisor/Carrier approval steps on material/high-value transactions |
 | **SLA tracking** | Pending queue shows hours until SLA breach |
@@ -153,7 +153,7 @@ The activity feed in the demo shows: **request → response → event → consum
 | **Pending approvals** | Single queue of all held policy transactions awaiting admin decision (Underwriting referrals excluded — those are decided from the Underwriting desk itself) |
 | **Admin Configuration** | Roles, permissions and invited users — Super Admin/Admin see and manage everything, Broker/MGA/Carrier are scoped to their own book by default, and all are fully editable (plus custom roles). Client-side only: no real auth, server-side enforcement, or email delivery — see the callout on the screen itself. |
 | **Decision desks** | Issue, Endorsement, Cancellation, Reinstatement, Renewal, Transfer, Servicing |
-| **Audit logs** | Full ledger across the book, read-only |
+| **Audit logs** | Every policy transaction across the book, read-only (no submission, underwriting, bind or servicing rows) |
 | **Records** | Policy register (PAS-owned) plus Brokers / MGA / Reinsurers / Customers reference screens, each now with its own loss-ratio/commission view for context — the underlying revenue still isn't a PAS-owned number, see below |
 | **Integration hub** | PAS's own API surface as an integration reference; **Import quote** turns a pasted rating-engine quote into a real policy |
 | **Invoice / Policy document** | Generated per policy from the Documents tab — itemized invoice and full printable policy document |

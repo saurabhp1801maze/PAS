@@ -1,5 +1,6 @@
-/* The PAS schema of the Veridex One L3 v4.9 ERD — Module 9 (Quote & bind), Module 10 (Policy
+/* The PAS schema of the Veridex One L3 v4.25 ERD — Module 9 (Quote & bind), Module 10 (Policy
    administration) and Module 27 (Renewal) — on top of the prototype's policy record.
+   PAS.policyRecord(p) returns one policy nested the way the ERD nests it; screens read that.
 
    Two kinds of table live here:
 
@@ -16,8 +17,10 @@
    policy_coverage, policy_charge, policy_form, policy_transaction_premium, earned_premium,
    policy_limit_bucket, the cancellation/endorsement/reinstatement/premium-audit subtypes, quote,
    quote_version, quote_line, quote_coverage, quote_charge, quote_condition, bind_request,
-   renewal_case, renewal_decision) is a pure function of the stored record, so it can never drift
-   from it. PAS.pasRecordTables returns them all. */
+   renewal_case, renewal_decision, and the v4.25 additions: coverage risks, condition scopes,
+   limit-bucket coverages, charge earning, notice obligations, quote forms and quote coverage
+   risks) is a pure function of the stored record, so it can never drift from it.
+   PAS.pasRecordTables flattens the same record into ERD tables for the Data model page. */
 (function (global) {
   "use strict";
   var PAS = global.PAS;
@@ -538,11 +541,46 @@
     return t1 && t1.premium != null ? t1.premium : p.premium;
   }
 
-  /* ================= table assembly ================= */
-  function yes(b) { return b ? "Yes" : "No"; }
-  function dash(v) { return v == null || v === "" ? "—" : String(v); }
-  function amt(v) { return v == null ? "—" : money(v); }
+  /* ================= the policy record, shaped as the Veridex One L3 v4.25 ERD =================
+     PAS.policyRecord(p) returns one policy as the ERD nests it: the policy header, its terms,
+     each term's versions, and on each version its parties, lines, coverages, the risks each
+     coverage insures and its forms; the transactions with their subtype detail, premium,
+     charges, changes, status history and notices; earned premium; conditions; limits; the quote
+     it was bound from; and its renewal cases.
 
+     Every key that is a column in the ERD carries the ERD column name. Keys ending in _name, and
+     a few others noted inline, are the resolved names screens need and are not columns. Values
+     are raw (numbers, booleans, ISO dates, codes); screens format them.
+
+     Ownership (v4.25): every business row carries tenant_id and org_id. The prototype is one
+     tenant; the org is the MGA administering the business, or the carrier when it is direct.
+
+     Nothing here is stored separately. It is built from the policy record and the recorded
+     history above, so it cannot disagree with them. Where the prototype holds no data for a
+     column the value is null, never invented. */
+  var TENANT_ID = "TEN-SOUTHLAKE";
+  PAS.ERD_VERSION = "4.25";
+  var RISK_NAMES = { "Home Owners": "Insured home", "Commercial Property": "Insured premises", "Marine Cargo": "Cargo shipments" };
+
+  function slug(s) { return String(s == null ? "" : s).trim().toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+  function idOf(prefix, s) { return s ? prefix + "-" + hashOf(String(s).trim().toLowerCase()) : null; }
+  function stamp(ts) { return ts == null ? null : String(ts); }
+  function dayOf(ts) { return ts == null ? null : String(ts).slice(0, 10); }
+  function parseAmount(v) {
+    if (typeof v === "number") return v;
+    var s = String(v == null ? "" : v).replace(/[^0-9.]/g, "");
+    return s ? Number(s) : null;
+  }
+  /* Splits a whole amount into n parts that add back exactly; the last part takes the remainder. */
+  function splitAmount(total, n) {
+    var out = [], running = 0;
+    for (var i = 0; i < n; i++) {
+      var part = i === n - 1 ? total - running : Math.round(total / n);
+      running += part;
+      out.push(part);
+    }
+    return out;
+  }
   function monthsBetween(from, to) {
     var out = [];
     var d = from.slice(0, 7);
@@ -560,279 +598,628 @@
     return addDays(y + "-" + (m < 10 ? "0" : "") + m + "-01", -1);
   }
 
-  function parseAmount(v) {
-    if (typeof v === "number") return v;
-    var s = String(v == null ? "" : v).replace(/[^0-9.]/g, "");
-    return s ? Number(s) : null;
+  function ownershipOf(p) {
+    var org = p.mga ? idOf("ORG", p.mga) : (idOf("ORG", p.carrier) || "ORG-SOUTHLAKE");
+    return { tenant_id: TENANT_ID, org_id: org };
+  }
+  function own(o, row) { return Object.assign({ tenant_id: o.tenant_id, org_id: o.org_id }, row); }
+
+  /* The things the policy insures. An auto policy insures its vehicles (a fleet's vehicles sit on
+     one vehicle schedule); every other product insures one risk object. */
+  function riskObjectsOf(p) {
+    var fleet = PAS.vehicleFleetFor(p);
+    if (fleet) {
+      return {
+        schedule: fleet.isFleet ? { risk_schedule_id: p.id + "-SCH1", risk_schedule_name: "Vehicle schedule" } : null,
+        objects: fleet.vehicles.map(function (v, i) { return { risk_object_id: p.id + "-RO" + (i + 1), risk_object_name: v.unit + ", " + v.year + " " + v.make + " " + v.model }; }),
+      };
+    }
+    return { schedule: null, objects: [{ risk_object_id: p.id + "-RO1", risk_object_name: RISK_NAMES[p.product] || (p.product + " risk") }] };
   }
 
-  /* Returns [{ name, module, kind, note, columns, rows }] — every PAS table for one policy. kind
-     is "Recorded" (written when changes are saved) or "Derived" (built from stored data). */
-  PAS.pasRecordTables = function (p) {
-    var tables = [];
-    function add(name, module, kind, note, columns, rows) { tables.push({ name: name, module: module, kind: kind, note: note, columns: columns, rows: rows }); }
-    var currentVersions = (p.versions || []).filter(function (v) { return !v.supersededAt; });
-    var ids = quoteIds(p);
-    var txns = PAS.policyTransactions(p);
-    var onPolicy = ON_POLICY[p.status] || (p.versions || []).length > 0;
-
-    /* ---- Module 10 ---- */
-    add("policy", "Module 10, p.14", "Derived", "The policy header.",
-      ["policy_number", "account (named insured party)", "product", "carrier_party", "administering MGA", "currency", "status"],
-      [[p.id, dash(partyIdOf(p.holder)), p.product, dash(partyIdOf(p.carrier)), dash(p.mga), "USD", p.status]]);
-
-    add("policy_term", "Module 10, p.14", "Recorded", "One row per term, each pointing back at the term it renewed.",
-      ["policy_term_id", "prior_term_id", "term_no", "effective_from", "effective_to", "premium", "status"],
-      (p.terms || []).map(function (t) { return [t.termId, dash(t.priorTermId), t.termNumber, t.effectiveDate, t.expirationDate, t.premium == null ? "Not recorded" : money(t.premium), t.status]; }));
-
-    add("policy_transaction", "Module 10, p.14", "Derived", "Changes to the policy itself. Submission, underwriting, bind and service rows are not listed here.",
-      ["policy_transaction_id", "term", "transaction_type", "transaction_reason_code", "effective_date", "transaction_date", "status", "is_out_of_sequence", "reverses_transaction_id", "supersedes_transaction_id", "bind_request_id", "source_quote_version_id"],
-      txns.map(function (t) { return [t.policyTransactionId, t.policyTermId, t.transactionType, t.transactionReasonCode, t.effectiveDate, t.transactionDate, t.status, yes(t.isOutOfSequence), dash(t.reversesTransactionId), dash(t.supersedesTransactionId), dash(t.bindRequestId), dash(t.sourceQuoteVersionId)]; }));
-
-    add("policy_version", "Module 10, p.14", "Recorded", "Each version has two sets of dates: when its cover applies, and when it was recorded or replaced. A backdated change replaces later versions instead of editing them.",
-      ["policy_version_id", "term", "transaction", "effective_from", "effective_to", "recorded_at", "superseded_at", "premium", "named insured", "status", "out of sequence", "snapshot_hash"],
-      (p.versions || []).slice().sort(function (a, b) { return a.versionNo - b.versionNo; }).map(function (v) {
-        return [v.policyVersionId + (v.backfilled ? " (rebuilt)" : ""), v.policyTermId, dash(v.transactionId), v.effectiveFrom, v.effectiveTo, String(v.recordedAt).slice(0, 19).replace("T", " "), v.supersededAt ? String(v.supersededAt).slice(0, 19).replace("T", " ") : "current", amt(v.snapshot.premium), v.snapshot.holder, v.snapshot.status, yes(v.isOutOfSequence), v.snapshotHash];
-      }));
-
-    var partyRows = [];
-    currentVersions.forEach(function (v) {
-      partiesOfSnapshot(v.snapshot).forEach(function (pt) { partyRows.push([v.policyVersionId, partyIdOf(pt.name), pt.role, pt.name, "—"]); });
-    });
-    add("policy_party", "Module 10, p.14", "Derived", "Parties on each current version. No mailing addresses are held yet.",
-      ["policy_version_id", "party_id", "role_type", "name", "mailing_address_id"], partyRows);
-
-    var lineRows = [], coverageRows = [];
-    currentVersions.forEach(function (v) {
-      var view = Object.assign({}, p, { premium: v.snapshot.premium == null ? 0 : v.snapshot.premium });
-      var lob = (p.quote && p.quote.quote && p.quote.quote.lob) || p.product;
-      lineRows.push([v.policyVersionId + "-L1", v.policyVersionId, lob, amt(v.snapshot.premium), "USD"]);
-      PAS.coverageBreakdown(view).forEach(function (c, i) {
-        coverageRows.push([v.policyVersionId + "-COV" + (i + 1), v.policyVersionId, v.policyVersionId + "-L1", c.name, amt(c.premium)]);
-      });
-    });
-    add("policy_line", "Module 10, p.14", "Derived", "One line of business per version; every product in this book is single-line.",
-      ["policy_line_id", "policy_version_id", "lob", "annual_premium", "currency"], lineRows);
-    add("policy_coverage", "Module 10, p.14", "Derived", "Coverages per version, from the imported quote or the product's coverage split.",
-      ["policy_coverage_id", "policy_version_id", "policy_line_id", "coverage", "annual_premium"], coverageRows);
-
-    var issueTxn = txns.find(function (t) { return t.transactionType === "new"; });
-    add("policy_charge", "Module 10, p.14", "Derived", "Fees and taxes, kept apart from premium. Only policies with an imported quote carry charges.",
-      ["policy_charge_id", "policy_transaction_id", "charge_type", "name", "jurisdiction", "payable_to", "amount", "is_refundable"],
-      chargesOf(p).map(function (c, i) { return [p.id + "-CHG" + (i + 1), issueTxn ? issueTxn.policyTransactionId : "—", c.chargeType, c.name, dash(p.state), c.payableTo, money(c.amount), yes(c.isRefundable)]; }));
-
-    var formRows = [];
-    (p.documents || []).filter(function (d) { return /Schedule|Certificate|Policy Document|Notice|DNOC/.test(d.type); }).forEach(function (d) {
-      var v = PAS.versionAt(p, String(d.generatedAt || todayISO()).slice(0, 10)) || currentVersions[currentVersions.length - 1];
-      formRows.push([d.id, v ? v.policyVersionId : "—", d.name, "Edition " + d.version, d.id]);
-    });
-    if (onPolicy) {
-      var clauses = PAS.getTerms(p.product);
-      if (clauses.length) {
-        var edited = clauses.filter(function (c) { return c.edited; }).length;
-        formRows.push([p.id + "-WORDING", currentVersions.length ? currentVersions[currentVersions.length - 1].policyVersionId : "—", "Policy wording — " + p.product + " (" + clauses.length + " clauses)", edited ? "Edited (" + edited + " clauses changed)" : "Standard", "—"]);
-      }
-    }
-    add("policy_form", "Module 10, p.14", "Derived", "Forms and documents attached to the policy, placed on the version current when each was produced.",
-      ["policy_form_id", "policy_version_id", "form", "edition", "document_id"], formRows);
-
-    var premRows = [];
-    var termEndOf = function (termNo) { var t = (p.terms || []).find(function (x) { return x.termNumber === termNo; }); return t ? t.expirationDate : p.expirationDate; };
-    txns.forEach(function (t) {
-      var h = (p.history || []).find(function (x) { return x.id === t.policyTransactionId; });
-      if (!h || (h.status !== "Completed" && h.status !== "Reversed")) return;
-      var termNo = Number(String(t.policyTermId).split("-T").pop());
-      var change = null;
-      if (t.transactionType === "new") change = firstTermPremium(p);
-      else if (t.transactionType === "renew") change = num(h.meta && h.meta.newPremium);
-      else if (h.type === "Endorsement") change = num(h.meta && h.meta.premiumImpact);
-      else if (h.type === "Audit") change = num(h.meta && h.meta.premiumDelta);
-      else if (h.type === "Cancellation" && !(h.meta && h.meta.reversal)) change = -num(h.meta && h.meta.refund);
-      if (change == null) return;
-      premRows.push([t.policyTransactionId + "-WP", t.policyTransactionId, t.transactionType, money(change), t.effectiveDate, termEndOf(termNo)]);
-    });
-    add("policy_transaction_premium", "Module 10, p.14", "Derived", "Written premium change per transaction. A cancellation's change is the premium returned.",
-      ["txn_premium_id", "policy_transaction_id", "type", "written_premium_change", "earning_start", "earning_end"], premRows);
-
-    var earnedRows = [];
-    var liveTerm = (p.terms || [])[(p.terms || []).length - 1];
-    if (onPolicy && liveTerm && liveTerm.premium != null) {
-      var cancelled = (p.history || []).filter(function (h) { return h.type === "Cancellation" && h.status === "Completed"; }).pop();
-      var stop = p.status === "Cancelled" && cancelled ? cancelled.date : liveTerm.expirationDate;
-      var upTo = todayISO() < stop ? todayISO() : stop;
-      var termDays = Math.max(1, daysBetween(liveTerm.effectiveDate, liveTerm.expirationDate));
-      var coverages = PAS.coverageBreakdown(Object.assign({}, p, { premium: liveTerm.premium }));
-      if (upTo > liveTerm.effectiveDate) {
-        monthsBetween(liveTerm.effectiveDate, upTo).forEach(function (ym) {
-          var end = monthEnd(ym) < upTo ? monthEnd(ym) : upTo;
-          var elapsed = Math.max(0, daysBetween(liveTerm.effectiveDate, addDays(end, 1)));
-          coverages.forEach(function (c) {
-            var earned = Math.round(c.premium * Math.min(1, elapsed / termDays));
-            earnedRows.push([liveTerm.termId + "-" + ym + "-" + c.name, c.name, ym, money(earned), money(c.premium - earned)]);
-          });
-        });
-      }
-    }
-    add("earned_premium", "Module 10, p.14", "Derived", "Live term, per coverage and calendar month (the fiscal period), pro rata by day. Earning stops at a cancellation date.",
-      ["earned_premium_id", "coverage", "fiscal_period", "earned_to_date", "unearned"], earnedRows);
-
-    add("policy_condition", "Module 10, p.14", "Recorded", "Post-bind conditions on the term, tracked to satisfied, waived or breached.",
-      ["policy_condition_id", "term", "type", "condition", "due", "consequence", "status", "evidence / waiver reason", "by", "when"],
-      (p.conditions || []).map(function (c) {
-        var when = c.satisfiedAt || c.waivedAt || c.createdAt;
-        return [c.policyConditionId, c.policyTermId, c.conditionType, c.conditionText, c.dueDate, c.consequence, c.status, dash(c.waiverReason || c.evidence), dash(c.waivedBy || c.verifiedBy || c.createdBy), String(when || "").slice(0, 10)];
-      }));
-
-    var bucketRows = [];
-    (p.terms || []).forEach(function (t) {
-      var limit = parseAmount(p.sumInsured);
-      var paid = 0;
-      (p.claims || []).forEach(function (c) {
-        if (c.termNumber !== t.termNumber) return;
-        (c.movements || []).forEach(function (m) { if (m.kind === "payment") paid += m.amount; });
-      });
-      bucketRows.push([t.termId + "-AGG", t.termId, "aggregate", "per_term", limit == null ? "Not stated as an amount" : money(limit), money(paid), limit == null ? "—" : money(Math.max(0, limit - paid))]);
-    });
-    add("policy_limit_bucket", "Module 10, p.14", "Derived", "One aggregate limit per term (the sum insured), eroded by claim payments on losses in that term.",
-      ["limit_bucket_id", "policy_term_id", "limit_type", "limit_basis", "limit_amount", "eroded_by_payments", "available"], bucketRows);
-
-    var cancelRows = [], endorseRows = [], reinstateRows = [], auditRows = [];
-    (p.history || []).forEach(function (h) {
-      var m = h.meta || {};
-      if (m.reversal) return;
-      if (h.type === "Cancellation") {
-        var termRow = PAS.termOnDate(p, h.date) || liveTerm;
-        var view = Object.assign({}, p, termRow ? { effectiveDate: termRow.effectiveDate, expirationDate: termRow.expirationDate, premium: termRow.premium == null ? p.premium : termRow.premium } : {});
-        var cq = PAS.cancelQuote(view, m.reason || "Insured Request", m.initiatedBy || "Insured", h.date, { typeOverride: m.cancelType || m.typeOverride, dnocServedOn: m.dnocServedOn });
-        var refund = h.status === "Completed" && typeof m.refund === "number" ? m.refund : Math.round(cq.refund);
-        cancelRows.push([h.id + "-CAN", h.id, h.status, cq.type, m.initiatedBy || "—", dash(m.dnocServedOn), h.date, money(view.premium - cq.gross), money(cq.gross), money(cq.penalty), money(0), money(refund)]);
-      }
-      if (h.type === "Endorsement" || h.type === "Transfer") {
-        endorseRows.push([h.id + "-END", h.id, h.status, h.type === "Transfer" ? "change_named_insured" : (m.changeType || "other"), dash(m.submittedOn), dash(m.initiatedBy)]);
-      }
-      if (h.type === "Reinstatement") {
-        var cancelBefore = (p.history || []).filter(function (c) { return c.type === "Cancellation" && c.status !== "Rejected" && c.seq < h.seq; }).pop();
-        var gap = num(m.gapDays);
-        reinstateRows.push([h.id + "-REI", h.id, h.status, cancelBefore ? cancelBefore.id : "—", yes(gap > 0), gap > 0 && cancelBefore ? cancelBefore.date : "—", gap > 0 && cancelBefore ? addDays(cancelBefore.date, gap) : "—", m.outstanding != null ? money(m.outstanding) : "—"]);
-      }
-      if (h.type === "Audit") {
-        var ch = (p.txnChanges || []).find(function (c) { return c.transactionId === h.id && c.fieldPath === "premium"; });
-        var deposit = ch ? num(ch.oldValue) : num(p.premium);
-        var delta = num(m.premiumDelta);
-        auditRows.push([h.id + "-AUD", h.id, m.auditType || "final", m.method || "—", liveTerm ? liveTerm.effectiveDate : "—", liveTerm ? liveTerm.expirationDate : "—", money(deposit), money(deposit + delta), money(delta), h.status]);
-      }
-    });
-    add("policy_cancellation", "Module 10, p.14", "Derived", "Cancellation detail, computed with the same calculation the cancellation desk uses.",
-      ["cancellation_id", "policy_transaction_id", "status", "cancellation_type", "initiated_by", "notice_sent_date", "effective_date", "earned_premium", "return_before_penalty", "short_rate_penalty", "fees_retained", "net_refund"], cancelRows);
-    add("policy_endorsement", "Module 10, p.14", "Derived", "Endorsement detail. A transfer of named insured is recorded as an endorsement.",
-      ["endorsement_id", "policy_transaction_id", "status", "endorsement_type", "requested_date", "requested_by"], endorseRows);
-    add("policy_reinstatement", "Module 10, p.14", "Derived", "Reinstatement detail, linked to the cancellation it reverses.",
-      ["reinstatement_id", "policy_transaction_id", "status", "cancelled_transaction_id", "has_lapse", "lapse_from", "lapse_to", "outstanding_premium_collected"], reinstateRows);
-    add("policy_premium_audit", "Module 10, p.14", "Derived", "From premium audits logged on the Advanced admin page. Reported and audited payroll or sales lines are not held — no product in this book is rated on them.",
-      ["premium_audit_id", "policy_transaction_id", "audit_type", "audit_method", "period_start", "period_end", "deposit_premium", "final_earned_premium", "premium_difference", "status"], auditRows);
-
-    add("policy_transaction_change", "Module 10, p.14", "Recorded", "Every field a transaction changed, old and new value, and what it affects downstream.",
-      ["change_id", "policy_transaction_id", "field", "old_value", "new_value", "rating", "uw", "forms", "billing", "recorded_at"],
-      (p.txnChanges || []).map(function (c) {
-        return [c.changeId + (c.backfilled ? " (rebuilt)" : ""), dash(c.transactionId), c.fieldPath, dash(typeof c.oldValue === "object" ? JSON.stringify(c.oldValue) : c.oldValue), dash(typeof c.newValue === "object" ? JSON.stringify(c.newValue) : c.newValue), yes(c.ratingImpact), yes(c.uwImpact), yes(c.formsImpact), yes(c.billingImpact), String(c.recordedAt).slice(0, 19).replace("T", " ")];
-      }));
-
-    add("policy_transaction_status_history", "Module 10, p.14", "Recorded", "Append-only. One row per status a ledger row moved through.",
-      ["status_history_id", "policy_transaction_id", "from_status", "to_status", "changed_at", "changed_by", "reason"],
-      (p.txnStatusHistory || []).map(function (r) { return [r.statusHistoryId + (r.backfilled ? " (rebuilt)" : ""), r.transactionId, dash(r.fromStatus), r.toStatus, String(r.changedAt).slice(0, 19).replace("T", " "), dash(r.changedBy), dash(r.reason)]; }));
-
-    /* ---- Module 9 ---- */
-    var iqm = p.quote && p.quote.issuedQuoteMeta;
+  function productIds(p) {
     var q = (p.quote && p.quote.quote) || {};
-    var charges = chargesOf(p);
-    var chargesTotal = charges.reduce(function (s, c) { return s + c.amount; }, 0);
-    var renewals = (p.history || []).filter(function (h) { return h.type === "Renewal" && !(h.meta && h.meta.renewalNotice) && !(h.meta && h.meta.reversal); });
-    var quoteRows = [[ids.quoteId, ids.quoteNo, "new_business", dash(p.carrier), "—", p.status === "Declined" ? "declined" : (bindRequestId(p) ? "bound" : "open")]];
-    renewals.forEach(function (h) {
-      quoteRows.push(["QTE-" + h.id, "R-" + h.id, "renewal", dash(p.carrier), "RNC-" + h.id, h.status === "Completed" ? "bound" : h.status === "Rejected" ? "declined" : "open"]);
-    });
-    add("quote", "Module 9, p.13", "Derived", p.quote ? "From the imported quote." : "No quote was imported for this policy; the new-business quote is rebuilt from the submission. Each renewal offer is its own quote.",
-      ["quote_id", "quote_no", "quote_type", "carrier", "renewal_case_id", "status"], quoteRows);
-
-    var t1 = (p.terms || [])[0] || { effectiveDate: p.effectiveDate, expirationDate: p.expirationDate };
-    var revisions = quoteRevisions(p);
-    var openStatus = bindRequestId(p) ? "bound" : (p.status === "Declined" ? "declined" : "open");
-    var v1Premium = revisions.length ? revisions[0].meta.quoteRevision.previousPremium : (p.quote ? num(q.finalPremium) - chargesTotal : firstTermPremium(p));
-    var qvRows = [[ids.firstVersionId, ids.quoteId, 1, t1.effectiveDate, t1.expirationDate, money(v1Premium), money(chargesTotal), dash(q.ratingVersion), iqm && iqm.quoteDate ? addDays(iqm.quoteDate, 30) : "—", revisions.length ? "superseded" : openStatus]];
-    revisions.forEach(function (h, i) {
-      var r = h.meta.quoteRevision;
-      var last = i === revisions.length - 1;
-      qvRows.push(["QTE-" + p.id + "-V" + r.versionNo, ids.quoteId, r.versionNo, t1.effectiveDate, t1.expirationDate, money(r.newPremium), money(chargesTotal), dash(q.ratingVersion), addDays(h.date, 30), last ? openStatus : "superseded"]);
-    });
-    renewals.forEach(function (h) {
-      var expiring = (p.terms || []).find(function (t) { return t.expirationDate === h.date; });
-      qvRows.push(["QTE-" + h.id + "-V1", "QTE-" + h.id, 1, h.date, PAS.addYears(h.date, 1), h.meta && h.meta.newPremium != null ? money(h.meta.newPremium) : (expiring && expiring.premium != null ? money(expiring.premium) + " (expiring)" : "—"), "—", "—", addDays(h.date, -1), h.status === "Completed" ? "bound" : h.status === "Rejected" ? "declined" : "open"]);
-    });
-    add("quote_version", "Module 9, p.13", "Derived", "Every revision of the offer is a new version; the latest is the one bound. Premium is shown before fees and taxes. Each version is valid for 30 days from its date.",
-      ["quote_version_id", "quote_id", "version_no", "effective_date", "expiration_date", "total_premium", "total_charges", "rating_version", "valid_until", "status"], qvRows);
-
+    var iqm = (p.quote && p.quote.issuedQuoteMeta) || {};
     var lob = q.lob || p.product;
-    var basePremium = p.quote ? num(q.coveragePremium) : firstTermPremium(p);
-    add("quote_line", "Module 9, p.13", "Derived", "One line of business on the new-business quote.",
-      ["quote_line_id", "quote_version_id", "lob", "line_premium"], [[ids.versionId + "-L1", ids.versionId, lob, money(basePremium)]]);
-    var quoteCovs = p.quote && p.quote.coverages && p.quote.coverages.length
-      ? p.quote.coverages.map(function (c) { return { name: c.name, premium: num(c.subtotal) }; })
-      : PAS.coverageBreakdown(Object.assign({}, p, { premium: basePremium || 0 }));
-    add("quote_coverage", "Module 9, p.13", "Derived", "Coverages quoted.",
-      ["quote_coverage_id", "quote_version_id", "quote_line_id", "coverage", "premium"],
-      quoteCovs.map(function (c, i) { return [ids.versionId + "-COV" + (i + 1), ids.versionId, ids.versionId + "-L1", c.name, money(c.premium)]; }));
-    add("quote_charge", "Module 9, p.13", "Derived", "Fees and taxes on the quote, never mixed into premium.",
-      ["quote_charge_id", "quote_version_id", "charge_type", "name", "jurisdiction", "payable_to", "amount"],
-      charges.map(function (c, i) { return [ids.versionId + "-CHG" + (i + 1), ids.versionId, c.chargeType, c.name, dash(p.state || q.state), c.payableTo, money(c.amount)]; }));
+    return {
+      lob: lob, lob_code: slug(lob), product_component_id: "PCM-" + slug(lob),
+      product_version_id: "PRV-" + slug(p.product) + "-" + slug(q.ratingVersion || "v1"),
+      product_release_id: "REL-" + slug(p.product) + "-" + slug(q.ratingVersion || "v1"),
+      program_version_id: iqm.product ? "PGV-" + slug(iqm.product) : null,
+      program_name: iqm.product || null,
+    };
+  }
 
-    var subjectivities = (p.binder && p.binder.subjectivities) || [];
-    add("quote_condition", "Module 9, p.13", "Derived", "A pre-bind subjectivity blocks issue until met or waived; a post-bind one is carried onto the policy as a condition at issue.",
-      ["quote_condition_id", "quote_version_id", "condition_type", "condition", "requirement_stage", "blocks_bind", "due_date", "status", "waived_by", "waived_at", "waiver_reason"],
-      subjectivities.map(function (s, i) {
-        var stage = s.stage === "post_bind" ? "post_bind" : "pre_bind";
-        return ["QTE-" + p.id + "-V1-QC" + (i + 1), ids.versionId, "document_requirement", s.label, stage, yes(PAS.subjectivityBlocksIssue(s)), dash(s.dueDate), s.met ? "satisfied" : s.waived ? "waived" : "open", dash(s.waivedBy), s.waivedAt ? String(s.waivedAt).slice(0, 10) : "—", dash(s.waiverReason)];
-      }));
+  /* A coverage's limits and deductibles as the rating source states them. The seed book only has
+     an aggregate sum insured for the whole policy, which lives on the limit bucket, not here. */
+  function coverageJson(src) {
+    if (!src) return { limit_json: null, deductible_json: null, terms_json: null };
+    return {
+      limit_json: src.limit != null ? { limit: src.limit } : null,
+      deductible_json: src.deductible != null ? { deductible: src.deductible } : null,
+      terms_json: src.factors && src.factors.length ? { rating_factors: src.factors } : null,
+    };
+  }
 
-    var bindRows = [];
-    if (bindRequestId(p)) {
-      var uwApprove = (p.history || []).filter(function (h) { return h.type === "Underwriting" && /Approve/.test(h.title || ""); }).pop();
-      var issue = (p.history || []).find(function (h) { return h.type === "Issuance"; });
-      var anchor = uwApprove || issue;
-      var referred = (p.history || []).some(function (h) { return h.type === "Underwriting" && /Refer/.test(h.title || ""); });
-      var decision = PAS.underwritingDecision(Object.assign({}, p, { premium: firstTermPremium(p) }));
-      var overAuthority = decision.failed.some(function (g) { return g.key === "authority"; });
-      bindRows.push([bindRequestId(p), ids.versionId, anchor ? (anchor.approvedBy || anchor.user || "—") : "—", (p.binder && p.binder.boundOn) || (anchor ? String(decidedAt(anchor)).slice(0, 10) : "—"), t1.effectiveDate, referred || overAuthority ? "referred" : "within_authority", p.status === "Bound" ? "bound" : "issued"]);
+  /* Lines, coverages and the risks each coverage insures, for a given annual premium. */
+  function coverLines(p, o, owner, premium, idPrefix, risks, kind) {
+    var ids = productIds(p);
+    var view = Object.assign({}, p, { premium: premium == null ? 0 : premium });
+    var quoteCovs = (p.quote && p.quote.coverages) || [];
+    var covs = PAS.coverageBreakdown(view).map(function (c, i) {
+      var covId = idPrefix + "-COV" + (i + 1);
+      var shares = splitAmount(c.premium, risks.objects.length);
+      var row = Object.assign({
+        coverage_name: c.name, product_coverage_id: "PCV-" + slug(c.name), annual_premium: c.premium, currency: "USD", status: "active",
+      }, coverageJson(quoteCovs.find(function (q) { return q.name === c.name; })));
+      row.risks = risks.objects.map(function (r, j) {
+        return own(o, {
+          id: covId + "-R" + (j + 1), coverage_id: covId, risk_object_id: r.risk_object_id, risk_schedule_id: null,
+          risk_object_name: r.risk_object_name, object_premium: shares[j], currency: "USD",
+        });
+      });
+      row.id = covId;
+      return row;
+    });
+    var lineId = idPrefix + "-L1";
+    covs.forEach(function (c) { c.line_id = lineId; c.owner_id = owner; });
+    return [{
+      id: lineId, owner_id: owner, product_component_id: ids.product_component_id, lob_code: ids.lob_code, lob_name: ids.lob,
+      annual_premium: premium, currency: "USD", coverages: covs,
+    }];
+  }
+
+  /* Renames the generic keys coverLines uses to the ERD names of the policy or quote side. */
+  function asPolicyLines(lines, o) {
+    return lines.map(function (l) {
+      return own(o, {
+        policy_line_id: l.id, policy_version_id: l.owner_id, product_component_id: l.product_component_id, lob_code: l.lob_code, lob_name: l.lob_name,
+        annual_premium: l.annual_premium, currency: l.currency,
+        coverages: l.coverages.map(function (c) {
+          return own(o, {
+            policy_coverage_id: c.id, policy_version_id: c.owner_id, policy_line_id: c.line_id, product_coverage_id: c.product_coverage_id, coverage_name: c.coverage_name,
+            limit_json: c.limit_json, deductible_json: c.deductible_json, terms_json: c.terms_json, annual_premium: c.annual_premium, currency: c.currency, status: c.status,
+            risks: c.risks.map(function (r) {
+              return { tenant_id: r.tenant_id, org_id: r.org_id, policy_coverage_risk_id: r.id, policy_coverage_id: c.id, risk_object_id: r.risk_object_id, risk_schedule_id: r.risk_schedule_id, risk_object_name: r.risk_object_name, object_premium: r.object_premium };
+            }),
+          });
+        }),
+      });
+    });
+  }
+  function asQuoteLines(lines, o) {
+    return lines.map(function (l) {
+      return own(o, {
+        quote_line_id: l.id, quote_version_id: l.owner_id, product_component_id: l.product_component_id, lob_code: l.lob_code, lob_name: l.lob_name,
+        line_premium: l.annual_premium, currency: l.currency,
+        coverages: l.coverages.map(function (c) {
+          return own(o, {
+            quote_coverage_id: c.id, quote_line_id: c.line_id, product_coverage_id: c.product_coverage_id, coverage_name: c.coverage_name,
+            limit_json: c.limit_json, deductible_json: c.deductible_json, terms_json: c.terms_json, premium: c.annual_premium, currency: c.currency,
+            risks: c.risks.map(function (r) {
+              return { tenant_id: r.tenant_id, org_id: r.org_id, quote_coverage_risk_id: r.id, quote_coverage_id: c.id, risk_object_id: r.risk_object_id, risk_schedule_id: r.risk_schedule_id, risk_object_name: r.risk_object_name, object_premium: r.object_premium, currency: r.currency };
+            }),
+          });
+        }),
+      });
+    });
+  }
+
+  var PARTY_ENTITY = { holder: "policy_party", producer: "policy_party", carrier: "policy_party", mga: "policy_party", additionalInsureds: "policy_party", premium: "policy_line", sumInsured: "policy_limit_bucket" };
+
+  PAS.policyRecord = function (p) {
+    var o = ownershipOf(p);
+    var ids = productIds(p);
+    var qIds = quoteIds(p);
+    var risks = riskObjectsOf(p);
+    var baaId = p.mga ? idOf("BAA", p.mga + "|" + (p.carrier || "")) : null;
+    var history = p.history || [];
+    var byTxnId = {};
+    history.forEach(function (h) { byTxnId[h.id] = h; });
+    var docs = p.documents || [];
+    var rec = { erd_version: PAS.ERD_VERSION };
+
+    /* ---- policy ---- */
+    rec.policy = own(o, {
+      policy_id: p.id, policy_number: p.id, account_id: idOf("ACC", p.holder), account_name: p.holder,
+      product_version_id: ids.product_version_id, product_name: p.product, program_version_id: ids.program_version_id, program_name: ids.program_name,
+      carrier_party_id: partyIdOf(p.carrier), carrier_name: p.carrier || null, baa_id: baaId,
+      administering_tenant_id: p.mga ? idOf("TEN", p.mga) : TENANT_ID, administering_name: p.mga || null,
+      currency_code: "USD", status: slug(p.status), jurisdiction: p.state || null,
+    });
+
+    /* ---- policy_version, with what hangs off each version ---- */
+    var allVersions = (p.versions || []).slice().sort(function (a, b) { return a.versionNo - b.versionNo; });
+    function formsOn(v, isLatest) {
+      var out = [];
+      docs.filter(function (d) { return /Schedule|Certificate|Policy Document|Notice|DNOC/.test(d.type); }).forEach(function (d) {
+        var at = PAS.versionAt(p, dayOf(d.generatedAt) || todayISO());
+        if ((at && at.policyVersionId === v.policyVersionId) || (!at && isLatest)) {
+          out.push(own(o, { policy_form_id: d.id, policy_version_id: v.policyVersionId, form_version_id: "FRM-" + slug(d.type) + "-" + d.version, form_name: d.name, edition: d.version, document_id: d.id }));
+        }
+      });
+      if (isLatest) {
+        var clauses = PAS.getTerms ? PAS.getTerms(p.product) : [];
+        if (clauses.length) {
+          var edited = clauses.filter(function (c) { return c.edited; }).length;
+          out.push(own(o, { policy_form_id: v.policyVersionId + "-WORDING", policy_version_id: v.policyVersionId, form_version_id: "FRM-" + slug(p.product) + "-wording" + (edited ? "-edited" : ""), form_name: "Policy wording, " + p.product + " (" + clauses.length + " clauses" + (edited ? ", " + edited + " changed" : "") + ")", edition: edited ? "edited" : "standard", document_id: null }));
+        }
+      }
+      return out;
     }
-    add("bind_request", "Module 9, p.13", "Derived", "The bind and its authority check. A referral in underwriting, or a premium above the underwriting authority limit, marks it referred.",
-      ["bind_request_id", "quote_version_id", "requested_by", "requested_at", "effective_date", "authority_check_result", "status"], bindRows);
+    var latestCurrentId = (function () {
+      var cur = allVersions.filter(function (v) { return !v.supersededAt; }).sort(function (a, b) { return a.effectiveFrom < b.effectiveFrom ? -1 : 1; });
+      return cur.length ? cur[cur.length - 1].policyVersionId : null;
+    })();
+    var versionRows = allVersions.map(function (v) {
+      var current = !v.supersededAt;
+      var row = own(o, {
+        policy_version_id: v.policyVersionId, policy_term_id: v.policyTermId, policy_transaction_id: v.transactionId || null,
+        risk_version_id: v.policyVersionId + "-RSK", product_release_id: ids.product_release_id, version_no: v.versionNo,
+        effective_from: v.effectiveFrom, effective_to: v.effectiveTo, recorded_at: stamp(v.recordedAt), superseded_at: stamp(v.supersededAt),
+        snapshot_hash: v.snapshotHash, status: current ? "current" : "superseded",
+        is_out_of_sequence: !!v.isOutOfSequence, rebuilt: !!v.backfilled, term_no: v.termNumber,
+        named_insured: v.snapshot.holder, premium: v.snapshot.premium, policy_status: v.snapshot.status,
+      });
+      /* Parties, lines and forms are held for current versions: a superseded version keeps its
+         snapshot, which says who and what it covered. */
+      row.parties = current ? partiesOfSnapshot(v.snapshot).map(function (pt, i) {
+        return own(o, { policy_party_id: v.policyVersionId + "-P" + (i + 1), policy_version_id: v.policyVersionId, party_id: partyIdOf(pt.name), party_name: pt.name, role_type: pt.role, mailing_address_id: null });
+      }) : [];
+      row.lines = current ? asPolicyLines(coverLines(p, o, v.policyVersionId, v.snapshot.premium, v.policyVersionId, risks, "policy"), o) : [];
+      row.forms = current ? formsOn(v, v.policyVersionId === latestCurrentId) : [];
+      row.additional_interests = [];
+      return row;
+    });
+    rec.risk_schedule = risks.schedule;
+    rec.risk_objects = risks.objects;
+    function coveragesOfVersion(vid) {
+      var v = versionRows.find(function (x) { return x.policy_version_id === vid; });
+      return v && v.lines.length ? v.lines[0].coverages : [];
+    }
+    function currentVersionsOfTerm(termNo) {
+      return versionRows.filter(function (v) { return v.term_no === termNo && v.status === "current"; })
+        .sort(function (a, b) { return a.effective_from < b.effective_from ? -1 : 1; });
+    }
 
-    /* ---- Module 27 ---- */
-    var notices = (p.history || []).filter(function (h) { return h.meta && h.meta.renewalNotice; });
-    var caseRows = [], decisionRows = [];
-    renewals.forEach(function (h) {
+    /* ---- renewal cases (Module 27), needed by terms for their renewal status ---- */
+    var renewals = history.filter(function (h) { return h.type === "Renewal" && !(h.meta && h.meta.renewalNotice) && !(h.meta && h.meta.reversal); });
+    var notices = history.filter(function (h) { return h.meta && h.meta.renewalNotice; });
+    rec.renewal_cases = renewals.map(function (h) {
       var expiring = (p.terms || []).find(function (t) { return t.expirationDate === h.date; }) || (p.terms || []).find(function (t) { return t.termNumber === (h.termNumber || p.termNumber); });
       var expiringId = expiring ? expiring.termId : PAS.termIdOf(p.id, p.termNumber);
       var renewedId = h.status === "Completed" && expiring ? PAS.termIdOf(p.id, expiring.termNumber + 1) : null;
-      var sentNotices = notices.filter(function (n) { return n.seq < h.seq || (h.status === "Pending"); });
+      var sentNotices = notices.filter(function (n) { return n.seq < h.seq || h.status === "Pending"; });
       var insuredDeclined = h.status === "Rejected" && h.meta && h.meta.declinedBy === "insured";
       var status = h.status === "Completed" ? "accepted" : insuredDeclined ? "declined" : h.status === "Rejected" ? "nonrenewed" : h.status === "Reversed" ? "declined" : (sentNotices.length ? "offered" : "uw_review");
       var expiry = expiring ? expiring.expirationDate : h.date;
-      caseRows.push(["RNC-" + h.id, expiringId, dash(renewedId), addDays(expiry, -PAS.RENEWAL_LEAD_DAYS), addDays(expiry, -PAS.RENEWAL_LEAD_DAYS), dash(h.approvedBy), status]);
-      sentNotices.forEach(function (n) {
-        decisionRows.push(["RND-" + n.id, "RNC-" + h.id, "QTE-" + h.id + "-V1", "offer_renewal", "Renewal notice sent", dash(n.user), String(decidedAt(n)).slice(0, 10), n.id]);
+      var expVersions = expiring ? currentVersionsOfTerm(expiring.termNumber) : [];
+      var caseId = "RNC-" + h.id;
+      var decisions = sentNotices.map(function (n) {
+        return own(o, { renewal_decision_id: "RND-" + n.id, renewal_case_id: caseId, quote_version_id: "QTE-" + h.id + "-V1", decision_type: "offer_renewal", reason: "Renewal notice sent", decided_by: n.user || null, decided_at: dayOf(decidedAt(n)), notice_document_id: n.id });
       });
       if (h.status === "Completed" || h.status === "Rejected") {
         var dec = (h.meta && h.meta.lastDecision) || {};
-        decisionRows.push(["RND-" + h.id, "RNC-" + h.id, "QTE-" + h.id + "-V1", h.status === "Completed" ? "offer_renewal" : insuredDeclined ? "insured_declined_offer" : "nonrenew_by_insurer", h.status === "Completed" ? ("Insurer approved; bound into term " + (expiring ? expiring.termNumber + 1 : "—") + (dec.comment ? ". " + dec.comment : "")) : (dec.comment || "Declined"), dash(dec.user || h.approvedBy), String(decidedAt(h)).slice(0, 10), "—"]);
+        decisions.push(own(o, {
+          renewal_decision_id: "RND-" + h.id, renewal_case_id: caseId, quote_version_id: "QTE-" + h.id + "-V1",
+          decision_type: h.status === "Completed" ? "offer_renewal" : insuredDeclined ? "insured_declined_offer" : "nonrenew_by_insurer",
+          reason: h.status === "Completed" ? ("Insurer approved; bound into term " + (expiring ? expiring.termNumber + 1 : "—") + (dec.comment ? ". " + dec.comment : "")) : (dec.comment || "Declined"),
+          decided_by: dec.user || h.approvedBy || null, decided_at: dayOf(decidedAt(h)), notice_document_id: null,
+        }));
       }
+      return own(o, {
+        renewal_case_id: caseId, policy_id: p.id, expiring_policy_term_id: expiringId, renewal_policy_term_id: renewedId,
+        proposed_product_version_id: ids.product_version_id, proposed_risk_version_id: expVersions.length ? expVersions[expVersions.length - 1].risk_version_id : null,
+        target_offer_date: addDays(expiry, -PAS.RENEWAL_LEAD_DAYS), nonrenewal_notice_due_date: addDays(expiry, -PAS.RENEWAL_LEAD_DAYS),
+        status: status, decided_by: h.approvedBy || null, renewal_quote_id: "QTE-" + h.id, ledger_transaction_id: h.id, decisions: decisions,
+      });
     });
-    add("renewal_case", "Module 27, p.31", "Derived", "One case per expiring term that entered renewal. Offer and non-renewal notice dates are " + PAS.RENEWAL_LEAD_DAYS + " days before expiry.",
-      ["renewal_case_id", "expiring_policy_term_id", "renewal_policy_term_id", "target_offer_date", "nonrenewal_notice_due_date", "decided_by", "status"], caseRows);
-    add("renewal_decision", "Module 27, p.31", "Derived", "Each decision in order. The prototype has no separate step where the insured accepts an offer, so an approved renewal is recorded as the insurer's offer, bound.",
-      ["renewal_decision_id", "renewal_case_id", "quote_version_id", "decision_type", "reason", "decided_by", "decided_at", "notice"], decisionRows);
 
-    return tables;
+    /* ---- policy_term, with its versions, conditions and limits ---- */
+    var claims = p.claims || [];
+    rec.terms = (p.terms || []).map(function (t) {
+      var rc = rec.renewal_cases.filter(function (c) { return c.expiring_policy_term_id === t.termId; }).pop();
+      var cur = currentVersionsOfTerm(t.termNumber);
+      var latestCovs = cur.length ? coveragesOfVersion(cur[cur.length - 1].policy_version_id) : [];
+      var limit = parseAmount(p.sumInsured);
+      var paid = 0;
+      claims.forEach(function (c) {
+        if (c.termNumber !== t.termNumber) return;
+        (c.movements || []).forEach(function (m) { if (m.kind === "payment") paid += m.amount; });
+      });
+      var bucketId = t.termId + "-AGG";
+      return own(o, {
+        policy_term_id: t.termId, policy_id: p.id, prior_term_id: t.priorTermId || null, program_version_id: ids.program_version_id, baa_id: baaId,
+        term_no: t.termNumber, effective_from: t.effectiveDate, effective_to: t.expirationDate,
+        renewal_status: rc ? rc.status : null, status: slug(t.status || p.status), written_premium: t.premium == null ? null : t.premium,
+        versions: versionRows.filter(function (v) { return v.term_no === t.termNumber; }),
+        limit_buckets: [own(o, {
+          policy_limit_bucket_id: bucketId, policy_term_id: t.termId, parent_bucket_id: null, source_limit_group_id: null,
+          limit_type: "aggregate", limit_basis: "per_term", limit_amount: limit, reinstatements_allowed: 0, recoveries_restore_limit: false, currency: "USD",
+          paid_against: paid, available: limit == null ? null : Math.max(0, limit - paid),
+          coverages: latestCovs.map(function (c, i) {
+            return own(o, { policy_limit_bucket_coverage_id: bucketId + "-C" + (i + 1), policy_limit_bucket_id: bucketId, policy_coverage_id: c.policy_coverage_id, coverage_name: c.coverage_name, erosion_category: "indemnity" });
+          }),
+        })],
+      });
+    });
+    var liveTerm = rec.terms[rec.terms.length - 1] || null;
+
+    /* ---- policy_condition and its scope ---- */
+    rec.conditions = (p.conditions || []).map(function (c, i) {
+      var cid = c.policyConditionId;
+      return own(o, {
+        policy_condition_id: cid, policy_term_id: c.policyTermId, source_quote_condition_id: c.sourceQuoteConditionId || null,
+        condition_type: c.conditionType, condition_code: c.conditionCode || (slug(c.conditionType) + "_" + (i + 1)), condition_text: c.conditionText,
+        due_date: c.dueDate, consequence: c.consequence, evidence: c.evidence || null, verified_by: c.verifiedBy || null, satisfied_at: stamp(c.satisfiedAt),
+        waived_by: c.waivedBy || null, waived_at: stamp(c.waivedAt), waiver_reason: c.waiverReason || null, status: c.status,
+        created_at: stamp(c.createdAt), created_by: c.createdBy || null, carried_at_issue: c.carriedAtIssue || null,
+        scopes: (c.scope ? [c.scope] : []).map(function (s, j) {
+          return own(o, { policy_condition_scope_id: cid + "-SC" + (j + 1), policy_condition_id: cid, policy_coverage_id: s.policyCoverageId || null, risk_object_id: s.riskObjectId || null, risk_schedule_id: s.riskScheduleId || null });
+        }),
+      });
+    });
+
+    /* ---- policy_transaction, each with its own detail ---- */
+    var txns = PAS.policyTransactions(p);
+    var issueTxn = txns.find(function (t) { return t.transactionType === "new"; });
+    var charges = chargesOf(p);
+    var chargeRows = charges.map(function (c, i) {
+      return own(o, {
+        policy_charge_id: p.id + "-CHG" + (i + 1), policy_transaction_id: issueTxn ? issueTxn.policyTransactionId : null, reverses_policy_charge_id: null,
+        charge_rule_id: "CHR-" + c.chargeType + "-" + slug(p.state || "all"), charge_type: c.chargeType, charge_name: c.name, jurisdiction: p.state || null,
+        payable_to_party_id: partyIdOf(c.payableTo), payable_to_name: c.payableTo, amount: c.amount, is_refundable: c.isRefundable, currency: "USD",
+      });
+    });
+    var stHist = p.txnStatusHistory || [];
+    var changes = p.txnChanges || [];
+    var termEndOf = function (termNo) { var t = (p.terms || []).find(function (x) { return x.termNumber === termNo; }); return t ? t.expirationDate : p.expirationDate; };
+    var noticeRows = [];
+    rec.transactions = txns.map(function (t) {
+      var h = byTxnId[t.policyTransactionId] || {};
+      var m = h.meta || {};
+      var termNo = Number(String(t.policyTermId).split("-T").pop());
+      var rated = ["new", "renew", "endorse", "audit"].indexOf(t.transactionType) !== -1;
+      var row = own(o, {
+        policy_transaction_id: t.policyTransactionId, policy_id: p.id, policy_term_id: t.policyTermId, seq: t.seq,
+        transaction_type: t.transactionType, transaction_reason_code: t.transactionReasonCode,
+        reverses_transaction_id: t.reversesTransactionId, supersedes_transaction_id: t.supersedesTransactionId,
+        bind_request_id: t.bindRequestId, source_quote_version_id: t.sourceQuoteVersionId,
+        rating_result_id: rated ? "RRS-" + t.policyTransactionId : null, program_version_id: ids.program_version_id, baa_id: baaId,
+        operation_request_id: "OPR-" + t.policyTransactionId, is_out_of_sequence: t.isOutOfSequence,
+        effective_date: t.effectiveDate, transaction_date: t.transactionDate, status: slug(t.status), title: h.title || null,
+      });
+
+      /* Written premium, split across the coverages of the version the transaction opened. */
+      var change = null;
+      if (h.status === "Completed" || h.status === "Reversed") {
+        if (t.transactionType === "new") change = firstTermPremium(p);
+        else if (t.transactionType === "renew") change = num(m.newPremium);
+        else if (h.type === "Endorsement") change = num(m.premiumImpact);
+        else if (h.type === "Audit") change = num(m.premiumDelta);
+        else if (h.type === "Cancellation" && !m.reversal) change = -num(m.refund);
+      }
+      row.premiums = [];
+      if (change != null) {
+        var ver = PAS.versionOfTxn(p, t.policyTransactionId);
+        var covs = ver ? coveragesOfVersion(ver.policyVersionId) : [];
+        if (!covs.length) { var cv = currentVersionsOfTerm(termNo); covs = cv.length ? coveragesOfVersion(cv[cv.length - 1].policy_version_id) : []; }
+        var annualTotal = covs.reduce(function (s, c) { return s + num(c.annual_premium); }, 0);
+        var parts = covs.length ? covs.map(function (c) { return annualTotal ? c.annual_premium / annualTotal : 1 / covs.length; }) : [1];
+        var running = 0;
+        parts.forEach(function (share, i) {
+          var isLast = i === parts.length - 1;
+          var part = isLast ? change - running : Math.round(change * share);
+          running += part;
+          row.premiums.push(own(o, {
+            policy_transaction_premium_id: t.policyTransactionId + "-WP" + (i + 1), policy_transaction_id: t.policyTransactionId,
+            policy_coverage_id: covs[i] ? covs[i].policy_coverage_id : null, coverage_name: covs[i] ? covs[i].coverage_name : null, risk_object_id: null,
+            written_premium_change: part, annual_premium: covs[i] ? covs[i].annual_premium : null,
+            earning_start: t.effectiveDate, earning_end: termEndOf(termNo), currency: "USD",
+          }));
+        });
+      }
+      row.written_premium_change = change;
+      row.charges = chargeRows.filter(function (c) { return c.policy_transaction_id === t.policyTransactionId; });
+
+      row.changes = changes.filter(function (c) { return c.transactionId === t.policyTransactionId; }).map(function (c) {
+        return own(o, {
+          policy_transaction_change_id: c.changeId, policy_transaction_id: c.transactionId, entity_type: PARTY_ENTITY[c.fieldPath] || "policy_version",
+          entity_id: c.entityId, change_type: c.changeType, field_path: c.fieldPath,
+          old_value_json: c.oldValue == null ? null : JSON.stringify(c.oldValue), new_value_json: c.newValue == null ? null : JSON.stringify(c.newValue),
+          rating_impact: !!c.ratingImpact, uw_impact: !!c.uwImpact, forms_impact: !!c.formsImpact, billing_impact: !!c.billingImpact,
+          recorded_at: stamp(c.recordedAt), rebuilt: !!c.backfilled,
+        });
+      });
+      row.status_history = stHist.filter(function (r) { return r.transactionId === t.policyTransactionId; }).map(function (r) {
+        var decided = r.fromStatus === "Pending";
+        return own(o, {
+          policy_transaction_status_history_id: r.statusHistoryId, policy_transaction_id: r.transactionId,
+          from_status: r.fromStatus == null ? null : slug(r.fromStatus), to_status: slug(r.toStatus), changed_at: stamp(r.changedAt), changed_by: r.changedBy || null,
+          reason: r.reason || null, work_item_id: null, approval_request_id: decided ? "APR-" + r.transactionId : null, correlation_id: "COR-" + r.transactionId, rebuilt: !!r.backfilled,
+        });
+      });
+
+      /* Subtype rows: exactly one of these is filled for a transaction of that kind. */
+      row.cancellation = null; row.endorsement = null; row.reinstatement = null; row.premium_audit = null;
+      if (h.type === "Cancellation" && !m.reversal) {
+        var termRow = PAS.termOnDate(p, h.date) || (p.terms || [])[(p.terms || []).length - 1];
+        var view = Object.assign({}, p, termRow ? { effectiveDate: termRow.effectiveDate, expirationDate: termRow.expirationDate, premium: termRow.premium == null ? p.premium : termRow.premium } : {});
+        var cq = PAS.cancelQuote(view, m.reason || "Insured Request", m.initiatedBy || "Insured", h.date, { typeOverride: m.cancelType || m.typeOverride, dnocServedOn: m.dnocServedOn });
+        var refund = h.status === "Completed" && typeof m.refund === "number" ? m.refund : Math.round(cq.refund);
+        row.cancellation = own(o, {
+          policy_cancellation_id: h.id + "-CAN", policy_transaction_id: h.id, cancellation_type: slug(cq.type), cancellation_reason: m.reason || "Insured Request",
+          initiated_by: slug(m.initiatedBy || "Insured"), notice_sent_date: m.dnocServedOn || null, cancellation_effective_date: h.date,
+          earning_rule_id: "PER-" + slug(cq.type) + "-" + slug(p.state || "all"), earned_premium: Math.round(view.premium - cq.gross), return_premium: Math.round(cq.gross),
+          short_rate_penalty: Math.round(cq.penalty), fees_retained: 0, net_refund: refund,
+        });
+        /* policy_notice_obligation: who must be told, by when, under what rule. */
+        var reasonSpec = (PAS.CANCEL_REASONS || {})[m.reason] || (PAS.CANCEL_REASONS || {}).Other || { noticeDays: 0 };
+        var days = reasonSpec.noticeDays || 0;
+        if (days > 0 && PAS.requiresDnoc && PAS.requiresDnoc(m.reason || "Insured Request", m.initiatedBy || "Insured")) {
+          var dnoc = docs.find(function (d) { return d.type === "DNOC" && d.transactionId === h.id; });
+          var noticeStatus = h.status === "Rejected" ? "waived" : dnoc ? (dnoc.deliveryStatus === "Delivered" ? "delivered" : "dispatched") : "pending";
+          var recips = [[p.holder, "statute"]];
+          if (p.producer && p.producer !== "Direct") recips.push([p.producer, "contract"]);
+          ((p.parties && p.parties.certificateHolders) || []).forEach(function (n) { recips.push([n, "certificate_requirement"]); });
+          recips.forEach(function (r, i) {
+            noticeRows.push(own(o, {
+              policy_notice_obligation_id: h.id + "-NO" + (i + 1), policy_id: p.id, policy_transaction_id: h.id, renewal_case_id: null,
+              trigger_type: "cancellation", recipient_party_id: partyIdOf(r[0]), recipient_name: r[0], requirement_source: r[1],
+              notice_days: days, due_date: addDays(h.date, -days), communication_id: dnoc ? dnoc.id : null,
+              communication_recipient_id: dnoc ? dnoc.id + "-R" + (i + 1) : null, status: noticeStatus,
+            }));
+          });
+        }
+      }
+      if (h.type === "Endorsement" || h.type === "Transfer") {
+        var by = m.initiatedBy || null;
+        row.endorsement = own(o, {
+          policy_endorsement_id: h.id + "-END", policy_transaction_id: h.id, endorsement_type: h.type === "Transfer" ? "change_named_insured" : slug(m.changeType || "other"),
+          requested_date: m.submittedOn || h.date || null, requested_by_party_id: by === "Broker" ? partyIdOf(p.producer) : by === "Insured" ? partyIdOf(p.holder) : null, requested_by: by,
+        });
+      }
+      if (h.type === "Reinstatement") {
+        var cancelBefore = history.filter(function (c) { return c.type === "Cancellation" && c.status !== "Rejected" && c.seq < h.seq; }).pop();
+        var gap = num(m.gapDays);
+        row.reinstatement = own(o, {
+          policy_reinstatement_id: h.id + "-REI", policy_transaction_id: h.id, cancelled_transaction_id: cancelBefore ? cancelBefore.id : null,
+          has_lapse: gap > 0, lapse_from: gap > 0 && cancelBefore ? cancelBefore.date : null, lapse_to: gap > 0 && cancelBefore ? addDays(cancelBefore.date, gap) : null,
+          conditions_satisfied_date: h.status === "Completed" ? dayOf(decidedAt(h)) : null, reinstatement_fee: m.fee != null ? num(m.fee) : 0,
+          outstanding_premium_collected: m.outstanding != null ? num(m.outstanding) : null,
+        });
+      }
+      if (h.type === "Audit") {
+        var ch = changes.find(function (c) { return c.transactionId === h.id && c.fieldPath === "premium"; });
+        var deposit = ch ? num(ch.oldValue) : num(p.premium);
+        var delta = num(m.premiumDelta);
+        var lt = (p.terms || [])[(p.terms || []).length - 1];
+        row.premium_audit = own(o, {
+          policy_premium_audit_id: h.id + "-AUD", policy_transaction_id: h.id, audit_type: slug(m.auditType || "final"), audit_method: m.method ? slug(m.method) : null,
+          period_start: lt ? lt.effectiveDate : null, period_end: lt ? lt.expirationDate : null,
+          deposit_premium: deposit, final_earned_premium: deposit + delta, premium_difference: delta, status: slug(h.status), exposures: [],
+        });
+      }
+      row.notice_obligations = noticeRows.filter(function (n) { return n.policy_transaction_id === h.id; });
+      return row;
+    });
+
+    /* Non-renewal by the insurer: the insured and the producer must be told by the notice date. */
+    rec.renewal_cases.forEach(function (rc) {
+      if (rc.status !== "nonrenewed") return;
+      var recips = [[p.holder, "statute"]];
+      if (p.producer && p.producer !== "Direct") recips.push([p.producer, "contract"]);
+      recips.forEach(function (r, i) {
+        noticeRows.push(own(o, {
+          policy_notice_obligation_id: rc.renewal_case_id + "-NO" + (i + 1), policy_id: p.id, policy_transaction_id: null, renewal_case_id: rc.renewal_case_id,
+          trigger_type: "nonrenewal", recipient_party_id: partyIdOf(r[0]), recipient_name: r[0], requirement_source: r[1],
+          notice_days: PAS.RENEWAL_LEAD_DAYS, due_date: rc.nonrenewal_notice_due_date, communication_id: null, communication_recipient_id: null, status: "dispatched",
+        }));
+      });
+    });
+    rec.notice_obligations = noticeRows;
+    rec.filing_actions = [];
+    rec.additional_interests = [];
+
+    /* ---- earned_premium and policy_charge_earning: live term, per fiscal period (calendar month) ----
+       Each row is the movement in that period; unearned is what is left at the period's end. */
+    rec.earned_premium = [];
+    rec.charge_earning = [];
+    var onPolicy = ON_POLICY[p.status] || allVersions.length > 0;
+    function earningWindow(term) {
+      var cancelled = history.filter(function (h) { return h.type === "Cancellation" && h.status === "Completed"; }).pop();
+      var stop = p.status === "Cancelled" && cancelled ? cancelled.date : term.effective_to;
+      return { start: term.effective_from, end: term.effective_to, upTo: todayISO() < stop ? todayISO() : stop };
+    }
+    function earnRows(win, total, idBase, refundable) {
+      var out = [];
+      var termDays = Math.max(1, daysBetween(win.start, win.end));
+      if (!(win.upTo > win.start)) return out;
+      var prev = 0;
+      monthsBetween(win.start, win.upTo).forEach(function (ym) {
+        var end = monthEnd(ym) < win.upTo ? monthEnd(ym) : win.upTo;
+        var elapsed = Math.max(0, daysBetween(win.start, addDays(end, 1)));
+        var toDate = refundable === false ? total : Math.round(total * Math.min(1, elapsed / termDays));
+        out.push({ id: idBase + "-" + ym, fiscal_period_id: "FP-" + ym, movement_type: "period_movement", earned_amount: toDate - prev, earned_to_date: toDate, unearned_amount: total - toDate });
+        prev = toDate;
+      });
+      return out;
+    }
+    if (onPolicy && liveTerm && liveTerm.written_premium != null) {
+      var win = earningWindow(liveTerm);
+      var lv = currentVersionsOfTerm(liveTerm.term_no);
+      var liveCovs = lv.length ? coveragesOfVersion(lv[lv.length - 1].policy_version_id) : [];
+      var liveView = Object.assign({}, p, { premium: liveTerm.written_premium });
+      PAS.coverageBreakdown(liveView).forEach(function (c, i) {
+        var cov = liveCovs[i];
+        earnRows(win, c.premium, liveTerm.policy_term_id + "-" + slug(c.name), true).forEach(function (r) {
+          rec.earned_premium.push(own(o, {
+            earned_premium_id: r.id, policy_id: p.id, policy_term_id: liveTerm.policy_term_id, policy_coverage_id: cov ? cov.policy_coverage_id : null, coverage_name: c.name,
+            fiscal_period_id: r.fiscal_period_id, movement_type: r.movement_type, earned_amount: r.earned_amount, unearned_amount: r.unearned_amount,
+            earned_to_date: r.earned_to_date, coverage_premium: c.premium, reverses_earned_premium_id: null, original_fiscal_period_id: null,
+          }));
+        });
+      });
+    }
+    var firstTerm = rec.terms[0];
+    if (onPolicy && firstTerm && chargeRows.length) {
+      var cWin = earningWindow(firstTerm);
+      if (rec.terms.length > 1) cWin.upTo = firstTerm.effective_to < cWin.upTo ? firstTerm.effective_to : cWin.upTo;
+      chargeRows.forEach(function (c) {
+        earnRows(cWin, c.amount, c.policy_charge_id, c.is_refundable ? true : false).forEach(function (r, i) {
+          if (!c.is_refundable && i > 0) return;
+          rec.charge_earning.push(own(o, {
+            policy_charge_earning_id: r.id, policy_charge_id: c.policy_charge_id, charge_name: c.charge_name, fiscal_period_id: r.fiscal_period_id, movement_type: r.movement_type,
+            earned_amount: r.earned_amount, unearned_amount: r.unearned_amount, refundable_amount: c.is_refundable ? r.unearned_amount : 0,
+            reverses_policy_charge_earning_id: null, original_fiscal_period_id: null,
+          }));
+        });
+      });
+    }
+
+    /* ---- quote, quote_version and what it quoted (Module 9) ---- */
+    var iqm = p.quote && p.quote.issuedQuoteMeta;
+    var q = (p.quote && p.quote.quote) || {};
+    var chargesTotal = charges.reduce(function (s, c) { return s + c.amount; }, 0);
+    var t1 = (p.terms || [])[0] || { effectiveDate: p.effectiveDate, expirationDate: p.expirationDate };
+    var revisions = quoteRevisions(p);
+    var bindId = bindRequestId(p);
+    var openStatus = bindId ? "bound" : (p.status === "Declined" ? "declined" : "open");
+    var v1Premium = revisions.length ? revisions[0].meta.quoteRevision.previousPremium : (p.quote ? num(q.finalPremium) - chargesTotal : firstTermPremium(p));
+    function ctxHash(parts) { return hashOf(JSON.stringify(parts)); }
+    var nbVersions = [{ no: 1, premium: v1Premium, validUntil: iqm && iqm.quoteDate ? addDays(iqm.quoteDate, 30) : null, status: revisions.length ? "superseded" : openStatus, reason: null }];
+    revisions.forEach(function (h, i) {
+      var r = h.meta.quoteRevision;
+      nbVersions.push({ no: r.versionNo, premium: r.newPremium, validUntil: addDays(h.date, 30), status: i === revisions.length - 1 ? openStatus : "superseded", reason: r.reason || h.detail || null });
+    });
+    var subjectivities = (p.binder && p.binder.subjectivities) || [];
+    var nbQuote = own(o, {
+      quote_id: qIds.quoteId, quote_no: qIds.quoteNo, quote_type: "new_business", renewal_case_id: null, carrier_party_id: partyIdOf(p.carrier), carrier_name: p.carrier || null,
+      status: p.status === "Declined" ? "declined" : (bindId ? "bound" : "open"), source: p.quote ? "imported" : "rebuilt",
+      versions: nbVersions.map(function (nv) {
+        var vid = qIds.quoteId + "-V" + nv.no;
+        var isLatest = vid === qIds.versionId;
+        var qv = own(o, {
+          quote_version_id: vid, quote_id: qIds.quoteId, version_no: nv.no, effective_date: t1.effectiveDate, expiration_date: t1.expirationDate,
+          total_premium: nv.premium, total_charges: chargesTotal, rating_version: q.ratingVersion || null,
+          calculation_context_hash: ctxHash([p.product, p.state, q.ratingVersion || null, nv.premium, chargesTotal, nv.no]),
+          valid_until: nv.validUntil, status: nv.status, revision_reason: nv.reason,
+        });
+        var basePremium = p.quote ? num(q.coveragePremium) : nv.premium;
+        qv.lines = isLatest ? asQuoteLines(coverLines(p, o, vid, basePremium, vid, risks, "quote"), o) : [];
+        qv.charges = isLatest ? charges.map(function (c, i) {
+          return own(o, { quote_charge_id: vid + "-CHG" + (i + 1), quote_version_id: vid, charge_type: c.chargeType, charge_name: c.name, jurisdiction: p.state || q.state || null, payable_to_party_id: partyIdOf(c.payableTo), payable_to_name: c.payableTo, amount: c.amount, is_refundable: c.isRefundable, currency: "USD" });
+        }) : [];
+        qv.forms = isLatest && PAS.getTerms && PAS.getTerms(p.product).length ? [own(o, { quote_form_id: vid + "-F1", quote_version_id: vid, form_version_id: "FRM-" + slug(p.product) + "-wording", form_name: "Policy wording, " + p.product })] : [];
+        qv.conditions = isLatest ? subjectivities.map(function (s, i) {
+          var qcId = qIds.quoteId + "-V1-QC" + (i + 1);
+          return own(o, {
+            quote_condition_id: qcId, quote_version_id: vid, condition_type: "document_requirement", condition_code: slug(s.label).slice(0, 40), condition_text: s.label,
+            requirement_stage: s.stage === "post_bind" ? "post_bind" : "pre_bind", blocks_bind: !!PAS.subjectivityBlocksIssue(s), due_date: s.dueDate || null,
+            commitment_text: s.stage === "post_bind" ? "To be provided after bind" : null,
+            status: s.met ? "satisfied" : s.waived ? "waived" : "open", waived_by: s.waivedBy || null, waived_at: stamp(s.waivedAt), waiver_reason: s.waiverReason || null,
+            scopes: [],
+          });
+        }) : [];
+        return qv;
+      }),
+    });
+    rec.quotes = [nbQuote].concat(renewals.map(function (h) {
+      var expiring = (p.terms || []).find(function (t) { return t.expirationDate === h.date; });
+      var prem = h.meta && h.meta.newPremium != null ? num(h.meta.newPremium) : (expiring && expiring.premium != null ? expiring.premium : null);
+      var st = h.status === "Completed" ? "bound" : h.status === "Rejected" ? "declined" : "open";
+      return own(o, {
+        quote_id: "QTE-" + h.id, quote_no: "R-" + h.id, quote_type: "renewal", renewal_case_id: "RNC-" + h.id, carrier_party_id: partyIdOf(p.carrier), carrier_name: p.carrier || null,
+        status: st, source: "renewal",
+        versions: [Object.assign(own(o, {
+          quote_version_id: "QTE-" + h.id + "-V1", quote_id: "QTE-" + h.id, version_no: 1, effective_date: h.date, expiration_date: PAS.addYears(h.date, 1),
+          total_premium: prem, premium_is_expiring: !(h.meta && h.meta.newPremium != null), total_charges: null, rating_version: null,
+          calculation_context_hash: ctxHash([p.product, p.state, h.id, prem]), valid_until: addDays(h.date, -1), status: st, revision_reason: null,
+        }), { lines: [], charges: [], forms: [], conditions: [] })],
+      });
+    }));
+
+    /* ---- bind_request ---- */
+    rec.bind_request = null;
+    if (bindId) {
+      var uwApprove = history.filter(function (h) { return h.type === "Underwriting" && /Approve/.test(h.title || ""); }).pop();
+      var issue = history.find(function (h) { return h.type === "Issuance"; });
+      var anchor = uwApprove || issue;
+      var referred = history.some(function (h) { return h.type === "Underwriting" && /Refer/.test(h.title || ""); });
+      var decision = PAS.underwritingDecision(Object.assign({}, p, { premium: firstTermPremium(p) }));
+      var overAuthority = decision.failed.some(function (g) { return g.key === "authority"; });
+      var requester = anchor ? (anchor.approvedBy || anchor.user || null) : null;
+      rec.bind_request = own(o, {
+        bind_request_id: bindId, quote_version_id: qIds.versionId, requested_by_user_id: idOf("USR", requester), requested_by: requester,
+        requested_at: (p.binder && p.binder.boundOn) || (anchor ? dayOf(decidedAt(anchor)) : null), effective_date: t1.effectiveDate,
+        authority_check_result: referred || overAuthority ? "referred" : "within_authority", status: p.status === "Bound" ? "bound" : "issued",
+        binder_number: p.binder ? p.binder.number : null,
+      });
+    }
+    return rec;
   };
+
+  /* ================= the same record as flat ERD tables =================
+     For the Data model reference page and for tests: every ERD table this record fills, with
+     its ERD columns in ERD order and one array of raw values per row. Screens use
+     PAS.policyRecord, never this. */
+  var OWN = ["tenant_id", "org_id"];
+  var TABLES = [
+    ["policy", "Module 10", "Derived", OWN.concat(["policy_id", "policy_number", "account_id", "product_version_id", "program_version_id", "carrier_party_id", "baa_id", "administering_tenant_id", "currency_code", "status"]), function (r) { return [r.policy]; }],
+    ["policy_term", "Module 10", "Recorded", OWN.concat(["policy_term_id", "policy_id", "prior_term_id", "program_version_id", "baa_id", "term_no", "effective_from", "effective_to", "renewal_status", "status"]), function (r) { return r.terms; }],
+    ["policy_transaction", "Module 10", "Derived", OWN.concat(["policy_transaction_id", "policy_id", "policy_term_id", "transaction_type", "transaction_reason_code", "reverses_transaction_id", "supersedes_transaction_id", "bind_request_id", "source_quote_version_id", "rating_result_id", "program_version_id", "baa_id", "operation_request_id", "is_out_of_sequence", "effective_date", "transaction_date", "status"]), function (r) { return r.transactions; }],
+    ["policy_version", "Module 10", "Recorded", OWN.concat(["policy_version_id", "policy_term_id", "policy_transaction_id", "risk_version_id", "product_release_id", "version_no", "effective_from", "effective_to", "recorded_at", "superseded_at", "snapshot_hash", "status"]), function (r) { return allVersionsOf(r); }],
+    ["policy_party", "Module 10", "Derived", OWN.concat(["policy_party_id", "policy_version_id", "party_id", "role_type", "mailing_address_id"]), function (r) { return flat(allVersionsOf(r), "parties"); }],
+    ["policy_line", "Module 10", "Derived", OWN.concat(["policy_line_id", "policy_version_id", "product_component_id", "lob_code", "annual_premium", "currency"]), function (r) { return linesOf(r); }],
+    ["policy_coverage", "Module 10", "Derived", OWN.concat(["policy_coverage_id", "policy_version_id", "policy_line_id", "product_coverage_id", "limit_json", "deductible_json", "terms_json", "annual_premium", "currency", "status"]), function (r) { return flat(linesOf(r), "coverages"); }],
+    ["policy_coverage_risk", "Module 10", "Derived", OWN.concat(["policy_coverage_risk_id", "policy_coverage_id", "risk_object_id", "risk_schedule_id", "object_premium"]), function (r) { return flat(flat(linesOf(r), "coverages"), "risks"); }],
+    ["policy_charge", "Module 10", "Derived", OWN.concat(["policy_charge_id", "policy_transaction_id", "reverses_policy_charge_id", "charge_rule_id", "charge_type", "jurisdiction", "payable_to_party_id", "amount", "is_refundable", "currency"]), function (r) { return flat(r.transactions, "charges"); }],
+    ["policy_form", "Module 10", "Derived", OWN.concat(["policy_form_id", "policy_version_id", "form_version_id", "document_id"]), function (r) { return flat(allVersionsOf(r), "forms"); }],
+    ["policy_transaction_premium", "Module 10", "Derived", OWN.concat(["policy_transaction_premium_id", "policy_transaction_id", "policy_coverage_id", "risk_object_id", "written_premium_change", "annual_premium", "earning_start", "earning_end"]), function (r) { return flat(r.transactions, "premiums"); }],
+    ["earned_premium", "Module 10", "Derived", OWN.concat(["earned_premium_id", "policy_coverage_id", "fiscal_period_id", "movement_type", "earned_amount", "unearned_amount", "reverses_earned_premium_id", "original_fiscal_period_id"]), function (r) { return r.earned_premium; }],
+    ["policy_charge_earning", "Module 10", "Derived", OWN.concat(["policy_charge_earning_id", "policy_charge_id", "fiscal_period_id", "movement_type", "earned_amount", "unearned_amount", "refundable_amount", "reverses_policy_charge_earning_id", "original_fiscal_period_id"]), function (r) { return r.charge_earning; }],
+    ["policy_condition", "Module 10", "Recorded", OWN.concat(["policy_condition_id", "policy_term_id", "source_quote_condition_id", "condition_type", "condition_code", "condition_text", "due_date", "consequence", "evidence", "verified_by", "satisfied_at", "waived_by", "waived_at", "waiver_reason", "status"]), function (r) { return r.conditions; }],
+    ["policy_condition_scope", "Module 10", "Recorded", OWN.concat(["policy_condition_scope_id", "policy_condition_id", "policy_coverage_id", "risk_object_id", "risk_schedule_id"]), function (r) { return flat(r.conditions, "scopes"); }],
+    ["policy_limit_bucket", "Module 10", "Derived", OWN.concat(["policy_limit_bucket_id", "policy_term_id", "parent_bucket_id", "source_limit_group_id", "limit_type", "limit_basis", "limit_amount", "reinstatements_allowed", "recoveries_restore_limit", "currency"]), function (r) { return flat(r.terms, "limit_buckets"); }],
+    ["policy_limit_bucket_coverage", "Module 10", "Derived", OWN.concat(["policy_limit_bucket_coverage_id", "policy_limit_bucket_id", "policy_coverage_id", "erosion_category"]), function (r) { return flat(flat(r.terms, "limit_buckets"), "coverages"); }],
+    ["policy_cancellation", "Module 10", "Derived", OWN.concat(["policy_cancellation_id", "policy_transaction_id", "cancellation_type", "initiated_by", "notice_sent_date", "cancellation_effective_date", "earning_rule_id", "earned_premium", "return_premium", "short_rate_penalty", "fees_retained", "net_refund"]), function (r) { return one(r.transactions, "cancellation"); }],
+    ["policy_endorsement", "Module 10", "Derived", OWN.concat(["policy_endorsement_id", "policy_transaction_id", "endorsement_type", "requested_date", "requested_by_party_id"]), function (r) { return one(r.transactions, "endorsement"); }],
+    ["policy_reinstatement", "Module 10", "Derived", OWN.concat(["policy_reinstatement_id", "policy_transaction_id", "cancelled_transaction_id", "has_lapse", "lapse_from", "lapse_to", "conditions_satisfied_date", "reinstatement_fee"]), function (r) { return one(r.transactions, "reinstatement"); }],
+    ["policy_premium_audit", "Module 10", "Derived", OWN.concat(["policy_premium_audit_id", "policy_transaction_id", "audit_type", "audit_method", "period_start", "period_end", "deposit_premium", "final_earned_premium", "premium_difference", "status"]), function (r) { return one(r.transactions, "premium_audit"); }],
+    ["policy_audit_exposure", "Module 10", "Derived", OWN.concat(["policy_audit_exposure_id", "policy_premium_audit_id", "policy_coverage_id", "exposure_type", "reported_exposure", "audited_exposure", "rate", "premium_change"]), function (r) { return flat(one(r.transactions, "premium_audit"), "exposures"); }],
+    ["policy_transaction_change", "Module 10", "Recorded", OWN.concat(["policy_transaction_change_id", "policy_transaction_id", "entity_type", "entity_id", "change_type", "field_path", "old_value_json", "new_value_json", "rating_impact", "uw_impact", "forms_impact", "billing_impact"]), function (r) { return flat(r.transactions, "changes"); }],
+    ["policy_transaction_status_history", "Module 10", "Recorded", OWN.concat(["policy_transaction_status_history_id", "policy_transaction_id", "from_status", "to_status", "changed_at", "changed_by", "reason", "work_item_id", "approval_request_id", "correlation_id"]), function (r) { return flat(r.transactions, "status_history"); }],
+    ["policy_notice_obligation", "Module 10", "Derived", OWN.concat(["policy_notice_obligation_id", "policy_id", "policy_transaction_id", "renewal_case_id", "trigger_type", "recipient_party_id", "requirement_source", "notice_days", "due_date", "communication_id", "communication_recipient_id", "status"]), function (r) { return r.notice_obligations; }],
+    ["policy_filing_action", "Module 10", "Derived", OWN.concat(["policy_filing_action_id", "policy_id", "policy_transaction_id", "filing_type", "jurisdiction", "status"]), function (r) { return r.filing_actions; }],
+    ["policy_additional_interest", "Module 10", "Derived", OWN.concat(["policy_additional_interest_id", "policy_version_id", "party_id", "interest_type", "risk_object_id"]), function (r) { return r.additional_interests; }],
+    ["quote", "Module 9", "Derived", OWN.concat(["quote_id", "quote_no", "quote_type", "renewal_case_id", "carrier_party_id", "status"]), function (r) { return r.quotes; }],
+    ["quote_version", "Module 9", "Derived", OWN.concat(["quote_version_id", "quote_id", "version_no", "effective_date", "expiration_date", "total_premium", "total_charges", "rating_version", "calculation_context_hash", "valid_until", "status"]), function (r) { return flat(r.quotes, "versions"); }],
+    ["quote_line", "Module 9", "Derived", OWN.concat(["quote_line_id", "quote_version_id", "product_component_id", "lob_code", "line_premium", "currency"]), function (r) { return flat(flat(r.quotes, "versions"), "lines"); }],
+    ["quote_coverage", "Module 9", "Derived", OWN.concat(["quote_coverage_id", "quote_line_id", "product_coverage_id", "limit_json", "deductible_json", "terms_json", "premium", "currency"]), function (r) { return flat(flat(flat(r.quotes, "versions"), "lines"), "coverages"); }],
+    ["quote_coverage_risk", "Module 9", "Derived", OWN.concat(["quote_coverage_risk_id", "quote_coverage_id", "risk_object_id", "risk_schedule_id", "object_premium", "currency"]), function (r) { return flat(flat(flat(flat(r.quotes, "versions"), "lines"), "coverages"), "risks"); }],
+    ["quote_charge", "Module 9", "Derived", OWN.concat(["quote_charge_id", "quote_version_id", "charge_type", "jurisdiction", "payable_to_party_id", "amount", "is_refundable", "currency"]), function (r) { return flat(flat(r.quotes, "versions"), "charges"); }],
+    ["quote_form", "Module 9", "Derived", OWN.concat(["quote_form_id", "quote_version_id", "form_version_id"]), function (r) { return flat(flat(r.quotes, "versions"), "forms"); }],
+    ["quote_condition", "Module 9", "Derived", OWN.concat(["quote_condition_id", "quote_version_id", "condition_type", "condition_code", "condition_text", "requirement_stage", "blocks_bind", "due_date", "commitment_text", "status", "waived_by", "waived_at", "waiver_reason"]), function (r) { return flat(flat(r.quotes, "versions"), "conditions"); }],
+    ["quote_condition_scope", "Module 9", "Derived", OWN.concat(["quote_condition_scope_id", "quote_condition_id", "quote_coverage_id", "risk_object_id", "risk_schedule_id"]), function (r) { return flat(flat(flat(r.quotes, "versions"), "conditions"), "scopes"); }],
+    ["bind_request", "Module 9", "Derived", OWN.concat(["bind_request_id", "quote_version_id", "requested_by_user_id", "requested_at", "effective_date", "authority_check_result", "status"]), function (r) { return r.bind_request ? [r.bind_request] : []; }],
+    ["renewal_case", "Module 27", "Derived", OWN.concat(["renewal_case_id", "policy_id", "expiring_policy_term_id", "renewal_policy_term_id", "proposed_product_version_id", "proposed_risk_version_id", "target_offer_date", "nonrenewal_notice_due_date", "status"]), function (r) { return r.renewal_cases; }],
+    ["renewal_decision", "Module 27", "Derived", OWN.concat(["renewal_decision_id", "renewal_case_id", "quote_version_id", "decision_type", "reason", "decided_by", "decided_at", "notice_document_id"]), function (r) { return flat(r.renewal_cases, "decisions"); }],
+  ];
+  function flat(list, key) { var out = []; (list || []).forEach(function (x) { (x[key] || []).forEach(function (y) { out.push(y); }); }); return out; }
+  function one(list, key) { return (list || []).map(function (x) { return x[key]; }).filter(Boolean); }
+  function allVersionsOf(r) { return flat(r.terms, "versions"); }
+  function linesOf(r) { return flat(allVersionsOf(r), "lines"); }
+
+  /* Returns [{ name, module, kind, columns, rows, objects }]. kind is "Recorded" (written when a
+     change is saved) or "Derived" (built from stored data). */
+  PAS.pasRecordTables = function (p, rec) {
+    rec = rec || PAS.policyRecord(p);
+    return TABLES.map(function (t) {
+      var objs = t[4](rec) || [];
+      return { name: t[0], module: t[1], kind: t[2], columns: t[3], objects: objs, rows: objs.map(function (o) { return t[3].map(function (c) { return o[c] === undefined ? null : o[c]; }); }) };
+    });
+  };
+  PAS.PAS_ERD_TABLE_NAMES = TABLES.map(function (t) { return t[0]; });
 
   /* ================= shared vocabulary for every screen =================
      The ERD names and links every desk, ledger and directory uses, so a screen never invents its
@@ -858,24 +1245,6 @@
      The ERD names above are the data model. Screens never show them: everything visible goes
      through these, so a user reads PAS business language ("Endorsement", "Version", "Bind
      request") while the data underneath stays mapped to the ERD exactly. */
-  PAS.RECORD_TITLES = {
-    policy: "Policy", policy_term: "Terms", policy_transaction: "Transactions", policy_version: "Versions",
-    policy_party: "Parties", policy_line: "Lines of business", policy_coverage: "Coverages", policy_charge: "Fees and taxes",
-    policy_form: "Forms and documents", policy_transaction_premium: "Written premium by transaction", earned_premium: "Earned premium",
-    policy_condition: "Policy conditions", policy_limit_bucket: "Limits", policy_cancellation: "Cancellations",
-    policy_endorsement: "Endorsements", policy_reinstatement: "Reinstatements", policy_premium_audit: "Premium audits",
-    policy_transaction_change: "What each transaction changed", policy_transaction_status_history: "Transaction status history",
-    quote: "Quotes", quote_version: "Quote versions", quote_line: "Quoted lines", quote_coverage: "Quoted coverages",
-    quote_charge: "Quoted fees and taxes", quote_condition: "Subjectivities", bind_request: "Bind request",
-    renewal_case: "Renewal cases", renewal_decision: "Renewal decisions",
-  };
-  PAS.RECORD_GROUPS = [
-    ["Policy", ["policy", "policy_term", "policy_version", "policy_party", "policy_line", "policy_coverage", "policy_limit_bucket", "policy_charge", "policy_form", "policy_condition"]],
-    ["Transactions", ["policy_transaction", "policy_endorsement", "policy_cancellation", "policy_reinstatement", "policy_premium_audit", "policy_transaction_change", "policy_transaction_status_history"]],
-    ["Premium", ["policy_transaction_premium", "earned_premium"]],
-    ["Quote and bind", ["quote", "quote_version", "quote_line", "quote_coverage", "quote_charge", "quote_condition", "bind_request"]],
-    ["Renewal", ["renewal_case", "renewal_decision"]],
-  ];
   var VALUE_WORDS = {
     "new": "New business", renew: "Renewal", endorse: "Endorsement", cancel: "Cancellation", reinstate: "Reinstatement",
     audit: "Premium audit", reverse: "Reversal", correct: "Correction", rescind_cancellation: "Rescinded cancellation",
@@ -884,6 +1253,9 @@
     sl_tax: "Surplus lines tax", per_term: "Per term", pre_bind: "Pre-bind", post_bind: "Post-bind",
     nonrenewed: "Non-renewed", nonrenew_by_insurer: "Non-renewed by insurer", offer_renewal: "Renewal offered",
     insured_declined_offer: "Insured declined offer", insured_accepted: "Insured accepted", change_named_insured: "Change of named insured",
+    named_insured: "Named insured", additional_insured: "Additional insured", period_movement: "Movement in the month",
+    opening_balance: "Opening balance", current_period_correction: "Correction in the month", certificate_requirement: "Certificate requirement",
+    pro_rata: "Pro rata", short_rate: "Short rate", non_renewed: "Non-renewed", nonrenewal: "Non-renewal",
   };
   var HEADER_WORDS = {
     policy_number: "Policy", policy_term_id: "Term", prior_term_id: "Renewed from", term_no: "Term", policy_transaction_id: "Transaction",
@@ -956,8 +1328,8 @@
     }).sort(function (a, b) { return a.effectiveFrom < b.effectiveFrom ? -1 : 1; });
   };
   PAS.bindRequestOf = function (p) {
-    var row = (PAS.pasRecordTables(p).find(function (t) { return t.name === "bind_request"; }) || { rows: [] }).rows[0];
-    return row ? { bindRequestId: row[0], quoteVersionId: row[1], requestedBy: row[2], requestedAt: row[3], authorityCheckResult: row[5], status: row[6] } : null;
+    var b = PAS.policyRecord(p).bind_request;
+    return b ? { bindRequestId: b.bind_request_id, quoteVersionId: b.quote_version_id, requestedBy: b.requested_by, requestedAt: b.requested_at, authorityCheckResult: b.authority_check_result, status: b.status } : null;
   };
   PAS.quoteOf = function (p) {
     var ids = quoteIds(p);
@@ -965,10 +1337,8 @@
   };
   /* The renewal case for one Renewal ledger row. */
   PAS.renewalCaseOf = function (p, renewalTxnId) {
-    var t = PAS.pasRecordTables(p).find(function (x) { return x.name === "renewal_case"; });
-    var row = t && t.rows.find(function (r) { return r[0] === "RNC-" + renewalTxnId; });
-    return row ? { renewalCaseId: row[0], expiringTermId: row[1], renewalTermId: row[2] === "—" ? null : row[2], targetOfferDate: row[3], nonrenewalNoticeDue: row[4], status: row[6], renewalQuoteVersionId: "QTE-" + renewalTxnId + "-V1" } : null;
+    var c = PAS.policyRecord(p).renewal_cases.find(function (x) { return x.renewal_case_id === "RNC-" + renewalTxnId; });
+    return c ? { renewalCaseId: c.renewal_case_id, expiringTermId: c.expiring_policy_term_id, renewalTermId: c.renewal_policy_term_id, targetOfferDate: c.target_offer_date, nonrenewalNoticeDue: c.nonrenewal_notice_due_date, status: c.status, renewalQuoteVersionId: "QTE-" + renewalTxnId + "-V1" } : null;
   };
 
-  PAS.PAS_ERD_TABLE_NAMES = ["policy", "policy_term", "policy_transaction", "policy_version", "policy_party", "policy_line", "policy_coverage", "policy_charge", "policy_form", "policy_transaction_premium", "earned_premium", "policy_condition", "policy_limit_bucket", "policy_cancellation", "policy_endorsement", "policy_reinstatement", "policy_premium_audit", "policy_transaction_change", "policy_transaction_status_history", "quote", "quote_version", "quote_line", "quote_coverage", "quote_charge", "quote_condition", "bind_request", "renewal_case", "renewal_decision"];
 })(window);

@@ -189,7 +189,7 @@
     page.appendChild(ui.pageHeader({
       icon: "database", tone: "blue", title: "Data model",
       sub: "The relational schema behind the policy aggregate",
-      what: "Ten core tables, plus four per-flow detail tables written only by their own desk. Each table names the Veridex One L3 v4.9 table it corresponds to, and the panel further down lists all 28 PAS tables in that ERD.",
+      what: "Ten core tables, plus four per-flow detail tables written only by their own desk. Each table names the Veridex One L3 v4.25 table it corresponds to, and the panel further down lists every PAS table in that ERD.",
       why: "The shape of this schema is what makes the append-only and bitemporal guarantees possible.",
     }));
 
@@ -216,7 +216,7 @@
     TABLES.forEach(function (t) {
       var p = ui.panel({ title: t.name, what: t.note, why: t.why, pad: 0 }, []);
       var body = p.querySelector(".panel-body");
-      if (t.erd) body.appendChild(ui.h("div", { class: "faint-note", style: { padding: "9px 13px 0" } }, "Veridex v4.9: " + t.erd));
+      if (t.erd) body.appendChild(ui.h("div", { class: "faint-note", style: { padding: "9px 13px 0" } }, "Veridex v4.25: " + t.erd));
       body.appendChild(ui.dataTable({
         columns: ["Column", { label: "Type", what: "Storage type and any key relationship." }, "Notes"],
         rows: t.cols.map(function (c) {
@@ -239,15 +239,18 @@
 
     /* --- what is still different from the Veridex ERD, stated plainly --- */
     var gapPanel = ui.panel({
-      title: "Still different from the Veridex v4.9 ERD",
+      title: "Still different from the Veridex v4.25 ERD",
       what: "Gaps this prototype has not closed, and what each one means.",
       why: "These are simplifications for a screens-and-flows prototype. None of them changes a number the app shows today, but each would need closing before this model could stand in for the real one.",
       pad: 0,
     }, []);
     gapPanel.querySelector(".panel-body").appendChild(ui.dataTable({
-      columns: ["Area", "Prototype today", "Veridex v4.9", "What it means"],
+      columns: ["Area", "Prototype today", "Veridex v4.25", "What it means"],
       rows: [
         ["Party details", "Parties have stable ids (one per name across the book) but no addresses, tax ids or contacts.", "party, party_identifier, party_address (Module 2, p.6)", "policy_party.mailing_address_id is always empty, and two different companies with the same name would share one id."],
+        ["Tenancy", "One tenant; the org is the administering MGA, or the carrier when direct.", "tenant_id and org_id on every business row", "Ids are derived, not issued by a tenant service."],
+        ["Coverage limits", "One aggregate sum insured per term, on the limit bucket.", "policy_coverage.limit_json / deductible_json", "Per-coverage limits and deductibles are empty unless the imported quote states them."],
+        ["Additional interests and filings", "None held.", "policy_additional_interest, policy_filing_action", "No mortgagee, lienholder or loss payee, and no SR-22 style filings, are recorded."],
         ["Premium audit exposures", "Audit transactions give deposit and final premium.", "policy_audit_exposure (Module 10, p.14)", "No reported versus audited payroll or sales lines — no product in this book is rated on them."],
         ["Risk", "A flat risk object on the policy.", "risk_version, risk_object, typed extensions (Modules 5–6, p.9–10)", "Vehicles and drivers are not tracked across endorsements."],
         ["Rating", "Premium is a stored number.", "rating_result, rating_snapshot (Module 8, p.12)", "There is no record of how a premium was calculated."],
@@ -271,8 +274,8 @@
       });
     });
     var pasPanel = ui.panel({
-      title: "PAS tables in the Veridex v4.9 ERD",
-      what: "All 28 tables in the ERD's PAS schema (Modules 9, 10 and 27), with how many rows the book holds in each.",
+      title: "PAS tables in the Veridex v4.25 ERD",
+      what: "All " + PAS.PAS_ERD_TABLE_NAMES.length + " tables in the ERD's PAS schema (Modules 9, 10 and 27), with how many rows the book holds in each. Every row carries tenant_id and org_id.",
       why: "Recorded tables are written when a change is saved. Derived tables are built from data already stored, so they cannot disagree with it. Open any policy's PAS records tab to see its rows.",
       pad: 0,
     }, []);

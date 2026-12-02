@@ -199,7 +199,7 @@ function renderText(page, query, role) { return renderDom(page, query, role).tex
 console.log("\n  content spot-checks");
 [
   ["domain-model", ["Rewrite (Transfer)", "Transfer desk", "Reissue", "Missing", "Request, then decide", "Warns only", "User & role directory", "No real authentication exists"]],
-  ["data-model", ["policy_terms", "domain_events", "reverses_transaction_id", "prior_term_id", "claim_movements", "Still different from the Veridex v4.9 ERD", "PAS tables in the Veridex v4.9 ERD", "policy_transaction_status_history", "renewal_decision"]],
+  ["data-model", ["policy_terms", "domain_events", "reverses_transaction_id", "prior_term_id", "claim_movements", "Still different from the Veridex v4.25 ERD", "PAS tables in the Veridex v4.25 ERD", "policy_transaction_status_history", "renewal_decision"]],
   ["api-reference", ["Idempotency-Key", "policyCancelled", "412", "at-least-once"]],
   ["architecture", ["At-least-once", "Camunda 8", "outbox", "Not yet", "Connected reinsurers", "Vikram & Sons", "Composable modules"]],
   ["underwriting", ["Referred on", "Authority", "Score"]],
@@ -2108,7 +2108,8 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     else console.log("  PASS  Claims tab shows \"" + needle + "\"");
   });
   var recordsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=records");
-  ["Policy records", "What was in force?", "Versions", "Transaction status history", "What each transaction changed", "Quote versions", "Bind request", "Renewal cases", "Add condition", "Quote and bind"].forEach(function (needle) {
+  ["Policy records", "What was in force?", "Terms and cover", "Versions", "Cover on version", "Parties on version", "Limit", "Transactions", "Status history", "Written premium by coverage",
+    "Earned premium on the current term", "Conditions", "Notices, interests and filings", "Quote versions", "Subjectivities", "Bind request", "Renewal", "Add condition", "Quote and bind"].forEach(function (needle) {
     if (recordsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Policy records tab missing \"" + needle + "\""); }
     else console.log("  PASS  Policy records tab shows \"" + needle + "\"");
   });

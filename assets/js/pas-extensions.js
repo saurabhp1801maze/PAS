@@ -235,7 +235,7 @@
   /* =============================================================================
      SECTION B — Policy record & term management
      ============================================================================= */
-  /* ---------- policy_term (Veridex ERD v4.9, Module 10) ----------
+  /* ---------- policy_term (Veridex ERD v4.25, Module 10) ----------
      One row per term, chained by priorTermId, so a renewal adds a term instead of losing the old
      one. The live term mirrors the policy's current dates, premium and status; earlier terms are
      closed and never change again.
@@ -305,7 +305,7 @@
     });
   };
 
-  /* ---------- claims (Veridex ERD v4.9, Module 11) ----------
+  /* ---------- claims (Veridex ERD v4.25, Module 11) ----------
      A claim keeps its reserve and payment history as movements (reserve_transaction and
      claim_payment in the ERD) instead of one overwritten figure. incurred, paid and reserved stay
      on the claim for every existing reader, but they are now derived from the movements:

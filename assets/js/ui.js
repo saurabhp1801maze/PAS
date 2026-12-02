@@ -948,7 +948,7 @@
     return card;
   }
 
-  /* ERD reference chip — the Veridex v4.9 id of a PAS record, linking to its row on the policy's
+  /* ERD reference chip — the Veridex v4.25 id of a PAS record, linking to its row on the policy's
      PAS records tab when an href is given. */
   function erdRef(label, href, title) {
     var attrs = { class: "erd-ref", title: title || "" };

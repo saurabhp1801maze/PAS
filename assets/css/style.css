@@ -696,7 +696,7 @@ body[data-density="compact"] .panel-head { margin-bottom: 8px; }
 /* ================= DECISION SCREENS ================= */
 .record-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 15px; flex-wrap: wrap; }
 .record-head-id { font-family: var(--mono); font-size: 12px; color: var(--color-muted); }
-/* ERD reference chip: the Veridex v4.9 identifier of a PAS record (term, version, transaction,
+/* ERD reference chip: the Veridex v4.25 identifier of a PAS record (term, version, transaction,
    party, quote, bind request, renewal case), linking to that row on the policy's PAS records tab. */
 .erd-ref { display: inline-block; font-family: var(--mono); font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px solid var(--color-border); border-radius: 4px; color: var(--color-link); background: var(--color-surface); text-decoration: none; white-space: nowrap; }
 a.erd-ref:hover { border-color: var(--color-link); }

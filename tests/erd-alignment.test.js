@@ -1,4 +1,4 @@
-/* Checks the prototype's data against the Veridex One L3 v4.9 ERD where this branch aligned it:
+/* Checks the prototype's data against the Veridex One L3 v4.25 ERD where this branch aligned it:
    policy_term rows (Module 10), the claim reserve/payment ledger (Module 11) and invoices frozen
    at generation (Module 12). Loads the real store with an in-memory sessionStorage. */
 var fs = require("fs"), vm = require("vm");
@@ -260,8 +260,11 @@ P.decideTransfer(tPol.id, tPend.id, true, otherHolder, P.makeAudit("Approve", "S
 var tAfter = P.getPolicy(tPol.id);
 var tLive = currentVersions(tAfter, tAfter.termNumber).pop();
 check("the transfer opens a version with the new named insured", tLive.snapshot.holder === otherHolder);
-var partyRows = tableOf(tAfter, "policy_party").rows.filter(function (r) { return r[2] === "named_insured"; });
-check("policy_party shows the new named insured on the current version", partyRows.some(function (r) { return r[3] === otherHolder && r[0] === tLive.policyVersionId; }));
+var tRec = P.policyRecord(tAfter);
+var tLiveRec = tRec.terms[tRec.terms.length - 1].versions.find(function (v) { return v.policy_version_id === tLive.policyVersionId; });
+check("policy_party shows the new named insured on the current version", !!tLiveRec && tLiveRec.parties.some(function (pt) { return pt.role_type === "named_insured" && pt.party_name === otherHolder && pt.party_id === P.partyIdOf(otherHolder); }));
+var tTx = tRec.transactions.find(function (t) { return t.policy_transaction_id === tPend.id; });
+check("the transfer is an endorse transaction with a change-of-named-insured endorsement", tTx && tTx.transaction_type === "endorse" && tTx.endorsement && tTx.endorsement.endorsement_type === "change_named_insured");
 var reg = P.partyRegistry();
 var regRow = reg.find(function (r) { return r.partyId === P.partyIdOf(otherHolder); });
 check("the same name is one party across policies", regRow && regRow.policyIds.indexOf(tPol.id) !== -1 && regRow.policyIds.length >= 2, regRow && regRow.policyIds.length + " policies");
@@ -278,8 +281,11 @@ var cAfter = P.getPolicy(cPol.id);
 check("the policy is Cancelled", cAfter.status === "Cancelled", cAfter.status);
 check("covered up to the cancellation date", P.versionAt(cAfter, P.addDays(cEff, -1)).snapshot.status === "Active");
 check("not covered from the cancellation date", P.versionAt(cAfter, cEff).snapshot.status === "Cancelled");
-var canRow = tableOf(cAfter, "policy_cancellation").rows.find(function (r) { return r[1] === cPend.id; });
-check("policy_cancellation carries the same refund the desk computed", canRow && canRow[11] === P.money(Math.round(cq.refund)), canRow && canRow[11]);
+var canTx = P.policyRecord(cAfter).transactions.find(function (t) { return t.policy_transaction_id === cPend.id; });
+var canRow = canTx && canTx.cancellation;
+check("policy_cancellation carries the same refund the desk computed", canRow && canRow.net_refund === Math.round(cq.refund), canRow && canRow.net_refund);
+check("the cancellation's written premium is the refund, split across coverages", canTx && canTx.premiums.length > 0 &&
+  canTx.premiums.reduce(function (s, r) { return s + r.written_premium_change; }, 0) === canTx.written_premium_change);
 
 console.log("\n=== reversal records which transaction it reverses ===");
 P.reverseTxn(cPol.id, cPend.id);
@@ -315,31 +321,74 @@ var imp = P.importQuote({
   issuedQuoteMeta: { quoteNumber: "QT-TRK-2026-89412-v2.0", quoteDate: "2026-09-11", parties: { carrier: "Vikram & Sons", mga: "Vikas & Co", broker: "Arora & Sons", customer: "Ayushi" } },
 }, { holder: "Ayushi", producer: "Arora & Sons", carrier: "Vikram & Sons", mga: "Vikas & Co", state: "TX", effectiveDate: today, sumInsured: "$1,000,000" });
 var impP = P.getPolicy(imp.id);
-var qRow = tableOf(impP, "quote").rows[0];
-check("quote_no is the imported quote number", qRow[1] === "QT-TRK-2026-89412-v2.0", qRow[1]);
-var qc = tableOf(impP, "quote_charge").rows;
-check("quote_charge lists both fees and the tax, apart from premium", qc.length === 3 && qc.some(function (r) { return r[2] === "mga_fee" && r[5] === "Vikas & Co"; }) && qc.some(function (r) { return r[2] === "state_tax"; }));
-check("policy_charge carries the same charges onto the policy", tableOf(impP, "policy_charge").rows.length === 3);
-var qv = tableOf(impP, "quote_version").rows[0];
-check("quote_version separates premium from charges", qv[5] === P.money(34866 - 1819) && qv[6] === P.money(1819), qv[5] + " / " + qv[6]);
-var br = tableOf(impP, "bind_request").rows[0];
-check("an issued imported policy has a bind_request with an authority result", !!br && (br[5] === "within_authority" || br[5] === "referred"));
+var impRec = P.policyRecord(impP);
+var nbQuote = impRec.quotes[0];
+check("quote_no is the imported quote number", nbQuote.quote_no === "QT-TRK-2026-89412-v2.0", nbQuote.quote_no);
+var qvLatest = nbQuote.versions[nbQuote.versions.length - 1];
+var qc = qvLatest.charges;
+check("quote_charge lists both fees and the tax, apart from premium", qc.length === 3 && qc.some(function (r) { return r.charge_type === "mga_fee" && r.payable_to_name === "Vikas & Co"; }) && qc.some(function (r) { return r.charge_type === "state_tax"; }));
+var polCharges = [];
+impRec.transactions.forEach(function (t) { polCharges = polCharges.concat(t.charges); });
+check("policy_charge carries the same charges onto the policy, on the issue transaction", polCharges.length === 3 && polCharges.every(function (c) { return impRec.transactions.some(function (t) { return t.transaction_type === "new" && t.policy_transaction_id === c.policy_transaction_id; }); }));
+var qv = nbQuote.versions[0];
+check("quote_version separates premium from charges", qv.total_premium === 34866 - 1819 && qv.total_charges === 1819, qv.total_premium + " / " + qv.total_charges);
+var br = impRec.bind_request;
+check("an issued imported policy has a bind_request with an authority result", !!br && (br.authority_check_result === "within_authority" || br.authority_check_result === "referred"));
 var newTx = P.policyTransactions(impP).find(function (t) { return t.transactionType === "new"; });
-check("the new-business transaction points at its bind request and quote version", newTx && newTx.bindRequestId === br[0] && newTx.sourceQuoteVersionId === qv[0]);
+check("the new-business transaction points at its bind request and quote version", newTx && newTx.bindRequestId === br.bind_request_id && newTx.sourceQuoteVersionId === qv.quote_version_id);
 check("the imported policy has its first version", impP.versions.length === 1 && impP.versions[0].snapshot.premium === impP.premium);
-check("the limit bucket reads the sum insured", tableOf(impP, "policy_limit_bucket").rows[0][4] === P.money(1000000));
+check("the limit bucket reads the sum insured", impRec.terms[0].limit_buckets[0].limit_amount === 1000000);
+check("imported coverages are the quote's own coverages", qvLatest.lines[0].coverages.map(function (c) { return c.coverage_name + ":" + c.premium; }).join(",") === "Auto Liability:21000,Physical Damage:10294");
+var impEarn = impRec.charge_earning;
+check("a non-refundable fee is earned in full at issue; refundable charges keep a refundable balance",
+  impEarn.filter(function (r) { return /Policy fee/.test(r.charge_name); }).every(function (r) { return r.unearned_amount === 0 && r.refundable_amount === 0; }) &&
+  impEarn.filter(function (r) { return /MGA fee/.test(r.charge_name); }).every(function (r) { return r.refundable_amount === r.unearned_amount; }));
+
+console.log("\n=== v4.25: ownership and the new columns ===");
+var everyRowOwned = P.pasRecordTables(impP).every(function (t) {
+  return t.columns[0] === "tenant_id" && t.columns[1] === "org_id" && t.objects.every(function (o) { return !!o.tenant_id && !!o.org_id; });
+});
+check("every row of every table carries tenant_id and org_id", everyRowOwned);
+check("one policy's rows all belong to the same tenant and org, the administering MGA's",
+  impRec.policy.administering_name === "Vikas & Co" && P.pasRecordTables(impP).every(function (t) { return t.objects.every(function (o) { return o.tenant_id === impRec.policy.tenant_id && o.org_id === impRec.policy.org_id; }); }));
+check("policy_transaction carries operation_request_id and rating_result_id", impRec.transactions.every(function (t) { return /^OPR-/.test(t.operation_request_id); }) && /^RRS-/.test(impRec.transactions[0].rating_result_id));
+check("policy_limit_bucket carries recoveries_restore_limit", impRec.terms[0].limit_buckets[0].recoveries_restore_limit === false);
+check("quote_version carries calculation_context_hash", nbQuote.versions.every(function (v) { return !!v.calculation_context_hash; }));
+check("quote_coverage_risk carries currency", qvLatest.lines[0].coverages.every(function (c) { return c.risks.length && c.risks.every(function (r) { return r.currency === "USD"; }); }));
+var covRiskOk = all.filter(function (p) { return P.isOnPolicyStatus(p.status); }).slice(0, 200).every(function (p) {
+  var rr = P.policyRecord(p);
+  return rr.terms.every(function (t) {
+    return t.versions.every(function (v) {
+      return v.lines.every(function (l) { return l.coverages.every(function (c) { return c.risks.reduce(function (s, r) { return s + r.object_premium; }, 0) === c.annual_premium; }); });
+    });
+  });
+});
+check("each coverage's premium is fully allocated to the risks it insures", covRiskOk);
+var autoFleet = all.find(function (p) { var f = P.vehicleFleetFor(p); return f && f.isFleet && P.isOnPolicyStatus(p.status); });
+if (autoFleet) {
+  var afRec = P.policyRecord(autoFleet);
+  check("a fleet's vehicles sit on one vehicle schedule, one risk per vehicle", !!afRec.risk_schedule && afRec.risk_objects.length === P.vehicleFleetFor(autoFleet).vehicles.length);
+}
+var withNotices = all.map(function (p) { return P.policyRecord(p); }).find(function (r) { return r.notice_obligations.some(function (n) { return n.trigger_type === "cancellation"; }); });
+check("insurer cancellations owe notices, due the notice days before the cancellation date", !!withNotices && withNotices.notice_obligations.filter(function (n) { return n.trigger_type === "cancellation"; }).every(function (n) {
+  var tx = withNotices.transactions.find(function (t) { return t.policy_transaction_id === n.policy_transaction_id; });
+  return tx && tx.cancellation && n.due_date === P.addDays(tx.cancellation.cancellation_effective_date, -n.notice_days) && n.requirement_source && n.recipient_party_id;
+}));
 
 console.log("\n=== renewal case ===");
 var rn = all.find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Renewal" && h.status === "Pending"; }) && p.id !== pol.id && p.id !== tPol.id && p.id !== cPol.id; });
 var rnPend = rn.history.find(function (h) { return h.type === "Renewal" && h.status === "Pending"; });
 var oldTermVersions = JSON.stringify(rn.versions.filter(function (v) { return v.termNumber === rn.termNumber; }));
-var caseBefore = tableOf(rn, "renewal_case").rows.find(function (r) { return r[0] === "RNC-" + rnPend.id; });
-check("a pending renewal has an open case on the expiring term", caseBefore && caseBefore[1] === P.termIdOf(rn.id, rn.termNumber) && ["uw_review", "offered"].indexOf(caseBefore[6]) !== -1, caseBefore && caseBefore[6]);
+var caseBefore = P.renewalCaseOf(rn, rnPend.id);
+check("a pending renewal has an open case on the expiring term", caseBefore && caseBefore.expiringTermId === P.termIdOf(rn.id, rn.termNumber) && ["uw_review", "offered"].indexOf(caseBefore.status) !== -1, caseBefore && caseBefore.status);
+var rnTerm = P.policyRecord(rn).terms.find(function (t) { return t.term_no === rn.termNumber; });
+check("the expiring term shows its renewal status", rnTerm && rnTerm.renewal_status === caseBefore.status);
 P.decideRenewal(rn.id, rnPend.id, true, rn.premium + 500, P.makeAudit("Approve", "Clean loss history"));
 var rnAfter = P.getPolicy(rn.id);
-var caseAfter = tableOf(rnAfter, "renewal_case").rows.find(function (r) { return r[0] === "RNC-" + rnPend.id; });
-check("once renewed the case is accepted and names the new term", caseAfter[6] === "accepted" && caseAfter[2] === P.termIdOf(rn.id, rn.termNumber + 1));
-check("the renewal quote carries the renewed premium", tableOf(rnAfter, "quote_version").rows.some(function (r) { return r[0] === "QTE-" + rnPend.id + "-V1" && r[5] === P.money(rn.premium + 500); }));
+var caseAfter = P.renewalCaseOf(rnAfter, rnPend.id);
+check("once renewed the case is accepted and names the new term", caseAfter.status === "accepted" && caseAfter.renewalTermId === P.termIdOf(rn.id, rn.termNumber + 1));
+var rnQuote = P.policyRecord(rnAfter).quotes.find(function (q) { return q.quote_id === "QTE-" + rnPend.id; });
+check("the renewal quote carries the renewed premium", rnQuote && rnQuote.quote_type === "renewal" && rnQuote.renewal_case_id === "RNC-" + rnPend.id && rnQuote.versions[0].total_premium === rn.premium + 500);
 check("the new term gets its own first version", currentVersions(rnAfter, rn.termNumber + 1).length === 1 && currentVersions(rnAfter, rn.termNumber + 1)[0].snapshot.premium === rn.premium + 500);
 check("the closed term's versions are untouched", JSON.stringify(rnAfter.versions.filter(function (v) { return v.termNumber === rn.termNumber; })) === oldTermVersions);
 
@@ -374,8 +423,11 @@ check("with nothing pre-bind left open, the policy auto-issues", moved.ok && iss
 var carriedCond = issuedNow.conditions.find(function (c) { return c.sourceQuoteConditionId === "QTE-" + bound.id + "-V1-QC" + (openIdx[1] + 1); });
 check("the post-bind subjectivity is carried onto the policy as a condition", !!carriedCond && carriedCond.status === "open" && carriedCond.dueDate === due);
 check("it names the issue transaction it was carried at", !!carriedCond && issuedNow.history.some(function (h) { return h.id === carriedCond.carriedAtIssue && h.type === "Issuance"; }));
-var qcRows = tableOf(issuedNow, "quote_condition").rows;
-check("quote_condition shows the waiver and the post-bind stage", qcRows.some(function (r) { return r[7] === "waived" && /paper copy/.test(r[10]); }) && qcRows.some(function (r) { return r[4] === "post_bind" && r[5] === "No"; }));
+var inQuote = P.policyRecord(issuedNow).quotes[0];
+var qcRows = inQuote.versions[inQuote.versions.length - 1].conditions;
+check("quote_condition shows the waiver and the post-bind stage", qcRows.some(function (r) { return r.status === "waived" && /paper copy/.test(r.waiver_reason); }) && qcRows.some(function (r) { return r.requirement_stage === "post_bind" && r.blocks_bind === false; }));
+var carriedRec = P.policyRecord(issuedNow).conditions.find(function (c) { return c.policy_condition_id === carriedCond.policyConditionId; });
+check("the carried condition points back at its quote condition", carriedRec && carriedRec.source_quote_condition_id === carriedCond.sourceQuoteConditionId && qcRows.some(function (q) { return q.quote_condition_id === carriedRec.source_quote_condition_id; }));
 check("the issued policy has its first version", issuedNow.versions.filter(function (v) { return !v.supersededAt; }).length === 1);
 
 console.log("\n=== quote revisions are quote versions; the latest is what is bound ===");
@@ -387,9 +439,10 @@ check("first revision is accepted", P.reviseQuote(sub.id, subPrem + 1000, "Added
 check("second revision is accepted", P.reviseQuote(sub.id, subPrem + 800, "Broker negotiated a credit").ok === true);
 var revised = P.getPolicy(sub.id);
 check("the quoted premium is the latest revision", revised.premium === subPrem + 800, String(revised.premium));
-var qvs = tableOf(revised, "quote_version").rows;
-check("three quote versions: original and two revisions", qvs.length === 3 && qvs[0][5] === P.money(subPrem) && qvs[1][5] === P.money(subPrem + 1000) && qvs[2][5] === P.money(subPrem + 800));
-check("earlier versions are superseded, the latest is open", qvs[0][9] === "superseded" && qvs[1][9] === "superseded" && qvs[2][9] === "open");
+var qvs = P.policyRecord(revised).quotes[0].versions;
+check("three quote versions: original and two revisions", qvs.length === 3 && qvs[0].total_premium === subPrem && qvs[1].total_premium === subPrem + 1000 && qvs[2].total_premium === subPrem + 800);
+check("earlier versions are superseded, the latest is open", qvs[0].status === "superseded" && qvs[1].status === "superseded" && qvs[2].status === "open");
+check("each revision has its own calculation fingerprint", qvs[0].calculation_context_hash !== qvs[1].calculation_context_hash && qvs[1].calculation_context_hash !== qvs[2].calculation_context_hash);
 check("PAS.quoteOf points at the latest version", P.quoteOf(revised).quoteVersionId === "QTE-" + sub.id + "-V3");
 var activeQuote = P.getPolicies().find(function (p) { return p.status === "Active"; });
 check("a bound policy cannot be re-quoted", P.reviseQuote(activeQuote.id, activeQuote.premium + 1, "late change").ok === false);
@@ -401,13 +454,19 @@ P.decideRenewal(rn2.id, rn2Pend.id, false, null, P.makeAudit("Decline", "Insured
 var rn2After = P.getPolicy(rn2.id);
 var rn2Case = P.renewalCaseOf(rn2After, rn2Pend.id);
 check("the case is declined, not non-renewed", rn2Case && rn2Case.status === "declined", rn2Case && rn2Case.status);
-var rn2Dec = tableOf(rn2After, "renewal_decision").rows.find(function (r) { return r[0] === "RND-" + rn2Pend.id; });
-check("the decision type is insured_declined_offer", rn2Dec && rn2Dec[3] === "insured_declined_offer", rn2Dec && rn2Dec[3]);
+function decisionOf(p, txnId) {
+  var c = P.policyRecord(p).renewal_cases.find(function (x) { return x.renewal_case_id === "RNC-" + txnId; });
+  return c && c.decisions.find(function (d) { return d.renewal_decision_id === "RND-" + txnId; });
+}
+var rn2Dec = decisionOf(rn2After, rn2Pend.id);
+check("the decision type is insured_declined_offer", rn2Dec && rn2Dec.decision_type === "insured_declined_offer", rn2Dec && rn2Dec.decision_type);
 var rn3 = P.getPolicies().find(function (p) { return p.id !== rn2.id && p.status === "Active" && p.history.some(function (h) { return h.type === "Renewal" && h.status === "Pending"; }); });
 var rn3Pend = rn3.history.find(function (h) { return h.type === "Renewal" && h.status === "Pending"; });
 P.decideRenewal(rn3.id, rn3Pend.id, false, null, P.makeAudit("Decline", "Loss ratio too high to renew"));
-var rn3Dec = tableOf(P.getPolicy(rn3.id), "renewal_decision").rows.find(function (r) { return r[0] === "RND-" + rn3Pend.id; });
-check("by default a decline is the insurer non-renewing", rn3Dec && rn3Dec[3] === "nonrenew_by_insurer" && P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).status === "nonrenewed");
+var rn3Dec = decisionOf(P.getPolicy(rn3.id), rn3Pend.id);
+check("by default a decline is the insurer non-renewing", rn3Dec && rn3Dec.decision_type === "nonrenew_by_insurer" && P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).status === "nonrenewed");
+var rn3Notices = P.policyRecord(P.getPolicy(rn3.id)).notice_obligations.filter(function (n) { return n.renewal_case_id === "RNC-" + rn3Pend.id; });
+check("non-renewing owes the insured a notice by the non-renewal notice date", rn3Notices.some(function (n) { return n.trigger_type === "nonrenewal" && n.requirement_source === "statute" && n.due_date === P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).nonrenewalNoticeDue; }));
 
 console.log("\n=== every screen's shared helpers ===");
 var lp = P.getPolicies().find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Issuance"; }); });
@@ -435,18 +494,25 @@ var names = P.pasRecordTables(impP).map(function (t) { return t.name; });
 var missing = P.PAS_ERD_TABLE_NAMES.filter(function (n) { return names.indexOf(n) === -1; });
 check("all " + P.PAS_ERD_TABLE_NAMES.length + " PAS tables are produced", missing.length === 0, missing.join(", "));
 function dollars(x) { return Number(String(x).replace(/[^0-9.-]/g, "")); }
-var earnPol = issued.find(function (p) { return p.status === "Active" && tableOf(p, "earned_premium").rows.length; });
+var earnPol = issued.find(function (p) { return p.status === "Active" && P.policyRecord(p).earned_premium.length; });
 var earnLive = earnPol.terms[earnPol.terms.length - 1];
 var earnCov = {};
 P.coverageBreakdown(Object.assign({}, earnPol, { premium: earnLive.premium })).forEach(function (c) { earnCov[c.name] = c.premium; });
-var earned = tableOf(earnPol, "earned_premium").rows;
-check("earned plus unearned equals the coverage premium in every row", earned.every(function (r) {
-  return dollars(r[3]) >= 0 && dollars(r[4]) >= 0 && dollars(r[3]) + dollars(r[4]) === earnCov[r[1]];
+var earned = P.policyRecord(earnPol).earned_premium;
+check("each month's movement is earned in that month; earned to date plus unearned is the coverage premium", earned.every(function (r) {
+  return r.movement_type === "period_movement" && /^FP-\d{4}-\d{2}$/.test(r.fiscal_period_id) && r.earned_amount >= 0 && r.unearned_amount >= 0 &&
+    r.earned_to_date + r.unearned_amount === earnCov[r.coverage_name] && r.original_fiscal_period_id === null && r.reverses_earned_premium_id === null;
 }), earned.length + " rows");
-var lastMonth = earned.filter(function (r) { return r[2] === earned[earned.length - 1][2]; });
+var movementsAddUp = Object.keys(earnCov).every(function (n) {
+  var rows = earned.filter(function (r) { return r.coverage_name === n; });
+  return rows.reduce(function (s, r) { return s + r.earned_amount; }, 0) === rows[rows.length - 1].earned_to_date;
+});
+check("the monthly movements add up to earned to date", movementsAddUp);
+var lastPeriod = earned[earned.length - 1].fiscal_period_id;
+var lastMonth = earned.filter(function (r) { return r.fiscal_period_id === lastPeriod; });
 var onRiskDays = Math.min(P.daysBetween(earnLive.effectiveDate, P.addDays(today, 1)), P.daysBetween(earnLive.effectiveDate, earnLive.expirationDate));
 var expectedEarned = Math.round(earnLive.premium * onRiskDays / P.daysBetween(earnLive.effectiveDate, earnLive.expirationDate));
-var gotEarned = lastMonth.reduce(function (s, r) { return s + dollars(r[3]); }, 0);
+var gotEarned = lastMonth.reduce(function (s, r) { return s + r.earned_to_date; }, 0);
 check("earned to date matches days on risk, within rounding", Math.abs(gotEarned - expectedEarned) <= lastMonth.length, gotEarned + " vs " + expectedEarned);
 
 console.log("\n" + (fails ? fails + " FAILURE(S)" : "all ERD-alignment checks passed"));

@@ -590,6 +590,16 @@ check("a merge adds what the absorbed policy gave up", mgIn.written_premium_chan
 var imp2 = seedRec("POL-2026-08815");
 var impInv = imp2.p.documents.find(function (d) { return d.type === "Invoice"; });
 check("the seeded import keeps the rating engine's figures: premium is the quote's final premium", imp2.p.premium === imp2.p.quote.quote.finalPremium && S.invoiceFor(imp2.p, impInv).totalPremium === imp2.p.premium);
+var noMga = S.getPolicy("POL-2026-08818");
+var noMgaSplit = S.commissionSplit(noMga, noMga.premium);
+var withMgaSplit = S.commissionSplit(Object.assign({}, noMga, { mga: "Vikas & Co" }), noMga.premium);
+check("with no MGA the carrier keeps the MGA's share; the broker is paid the same",
+  noMgaSplit.mga === 0 && noMgaSplit.broker === withMgaSplit.broker && Math.abs(noMgaSplit.carrier - (withMgaSplit.carrier + withMgaSplit.mga)) < 1e-6,
+  "carrier " + Math.round(noMgaSplit.carrier) + " vs " + Math.round(withMgaSplit.carrier) + " + " + Math.round(withMgaSplit.mga));
+var impRem = S.invoiceFor(imp2.p, impInv).remittance;
+check("the no-MGA invoice pays no MGA commission", impRem.mgaCommission === 0 && impRem.grossCommission === impRem.brokerCommission);
+var bookNoMga = S.bookFinancials([noMga]);
+check("book totals pay no MGA revenue on a no-MGA policy", Math.abs(bookNoMga.netCommission) < 1e-6 && bookNoMga.commission > 0);
 var twoTerm = S.getPolicy("POL-2026-08819");
 var termPaid = S.policyRecord(twoTerm).terms.map(function (t) { return t.limit_buckets[0].paid_against; });
 check("each term's limit is eroded only by its own claims", termPaid.length === 2 && termPaid[0] > 0 && termPaid[1] > 0 && termPaid[0] !== termPaid[1], termPaid.join(" / "));

@@ -1098,6 +1098,19 @@ var CLAIMS_BY_ID = {
   function isDirect(policy) { return !policy.producer || policy.producer === "Direct"; }
   PAS.commissionRateOf = commissionRateOf;
   PAS.isDirect = isDirect;
+  /* Who is paid out of a premium amount (written or earned). The broker's share is the same with
+     or without an MGA. Business written direct with the carrier has no MGA to pay, so the MGA's
+     part of the commission is never paid away: the carrier keeps it. The one split every screen
+     and the book totals use, so the policy's premium split, its invoice and the dashboard agree. */
+  function commissionSplit(policy, base) {
+    var rate = commissionRateOf(policy);
+    var full = (Number(base) || 0) * rate;
+    var broker = isDirect(policy) ? 0 : full * BROKER_COMMISSION_SHARE;
+    var mga = policy.mga ? full - broker : 0;
+    var gross = broker + mga;
+    return { rate: rate, gross: gross, broker: broker, mga: mga, carrier: (Number(base) || 0) - gross, hasMga: !!policy.mga };
+  }
+  PAS.commissionSplit = commissionSplit;
 
   /* The full P&L for any set of policies. One function, so the KPI row, the segment table and
      the waterfall are mathematically incapable of disagreeing — they all read this.
@@ -1108,14 +1121,13 @@ var CLAIMS_BY_ID = {
     policies.forEach(function (p) {
       var prem = Number(p.premium) || 0;
       var e = earnedPremium(p);
-      var rate = commissionRateOf(p);
       written += prem;
       earned += e;
       /* Commission is earned as the premium is earned, not banked up-front — the same accrual
          basis as the loss ratio, so revenue and losses are always measured over one period. */
-      var comm = e * rate;
-      commission += comm;
-      if (!isDirect(p)) brokerCommission += comm * BROKER_COMMISSION_SHARE;
+      var split = commissionSplit(p, e);
+      commission += split.gross;
+      brokerCommission += split.broker;
     });
     var claims = allClaims(policies);
     var incurred = claims.reduce(function (s, x) { return s + (Number(x.c.incurred) || 0); }, 0);
@@ -1165,11 +1177,10 @@ var CLAIMS_BY_ID = {
     var written = 0, earned = 0, commission = 0, brokerCommission = 0;
     policies.forEach(function (p) {
       var e = earnedPremiumInWindow(p, fromDate, toDate);
-      var rate = commissionRateOf(p);
       earned += e;
-      var comm = e * rate;
-      commission += comm;
-      if (!isDirect(p)) brokerCommission += comm * BROKER_COMMISSION_SHARE;
+      var split = commissionSplit(p, e);
+      commission += split.gross;
+      brokerCommission += split.broker;
       (p.history || []).forEach(function (h) {
         var isWriteEvent = h.type === "Issuance" ? h.status === "Completed" : isCompletedRenewal(h);
         if (isWriteEvent && h.date >= fromDate && h.date <= toDate) written += premiumEstablishedBy(p, h);

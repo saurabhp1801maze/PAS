@@ -201,12 +201,13 @@
      (PAS.bookFinancials' netCommission, what the Dashboard reports), not a party on any one
      transaction, so it doesn't belong in a per-policy "who gets paid" view. */
   function distributionPanel(policy) {
-    var rate = PAS.commissionRateOf(policy);
     var direct = PAS.isDirect(policy);
-    var gross = policy.premium * rate;
-    var brokerShare = direct ? 0 : gross * PAS.BROKER_COMMISSION_SHARE;
-    var mgaShare = gross - brokerShare;
-    var carrierRetention = policy.premium - gross;
+    var split = PAS.commissionSplit(policy, policy.premium);
+    var rate = split.rate;
+    var gross = split.gross;
+    var brokerShare = split.broker;
+    var mgaShare = split.mga;
+    var carrierRetention = split.carrier;
     var carrierPct = policy.premium ? carrierRetention / policy.premium : 0;
     var brokerPct = policy.premium ? brokerShare / policy.premium : 0;
     var mgaPct = policy.premium ? mgaShare / policy.premium : 0;
@@ -228,13 +229,19 @@
     var legend = ui.h("div", { class: "split-legend" }, [
       legendItem("carrier", "Carrier / reinsurer", money(carrierRetention), pct(carrierPct) + " · " + (policy.carrier || "—")),
       legendItem("broker", "Broker commission", money(brokerShare), direct ? "Direct business — no broker to pay" : pct(brokerPct) + " of premium · " + policy.producer),
-      legendItem("mga", "MGA commission", money(mgaShare), pct(mgaPct) + " of premium · " + (policy.mga || "no MGA on this policy")),
+      legendItem("mga", "MGA commission", money(mgaShare), split.hasMga ? pct(mgaPct) + " of premium · " + policy.mga : "Written direct with the carrier — no MGA to pay"),
     ]);
 
     var panel = ui.panel({ title: "Premium split", what: "Who is actually paid on this policy's written premium." }, []);
     var body = panel.querySelector(".panel-body");
     body.appendChild(bar);
     body.appendChild(legend);
+    if (!split.hasMga) {
+      body.appendChild(ui.h("div", { class: "faint-note", style: { marginTop: "10px" } },
+        "No MGA on this policy: the carrier pays " + (direct ? "no commission" : "the broker's " + pct(rate * PAS.BROKER_COMMISSION_SHARE) + " of premium directly") +
+        " and keeps the MGA's share of this product's " + pct(rate) + " commission."));
+      return panel;
+    }
     body.appendChild(ui.h("div", { class: "faint-note", style: { marginTop: "10px" } },
       "Gross commission " + money(gross) + " (" + pct(rate) + " of premium, this product's rate) splits " +
       Math.round(PAS.BROKER_COMMISSION_SHARE * 100) + "/" + Math.round((1 - PAS.BROKER_COMMISSION_SHARE) * 100) +

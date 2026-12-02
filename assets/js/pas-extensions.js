@@ -619,11 +619,11 @@
     var totalFees = (q.fees || []).reduce(function (s, f) { return s + (f.amt || 0); }, 0);
     var totalTax = (q.tax || 0) + (q.countyTax || 0);
 
-    var rate = PAS.commissionRateOf(policy);
-    var direct = PAS.isDirect(policy);
-    var grossCommission = policy.premium * rate;
-    var brokerCommission = direct ? 0 : grossCommission * PAS.BROKER_COMMISSION_SHARE;
-    var mgaCommission = grossCommission - brokerCommission;
+    var split = PAS.commissionSplit(policy, policy.premium);
+    var rate = split.rate;
+    var grossCommission = split.gross;
+    var brokerCommission = split.broker;
+    var mgaCommission = split.mga;
 
     return {
       invoiceNumber: doc.invoiceNumber || doc.name,

@@ -473,7 +473,10 @@ var lp = P.getPolicies().find(function (p) { return p.status === "Active" && p.h
 var issueRow = lp.history.find(function (h) { return h.type === "Issuance"; });
 check("an issuance is stored as policy_transaction, type new", P.erdTableOfTxn(lp, issueRow) === "policy_transaction" && P.erdTxnTypeOf(lp, issueRow) === "new");
 check("and shown on screen as New business", P.recordedAsLabel(lp, issueRow) === "New business");
-check("records links point at the policy's records tab", /policy-detail\.html\?policy=.*&tab=records#pas-policy_version$/.test(P.recordsHref(lp.id, "policy_version")));
+check("record links go to the tab that owns the record", /policy-detail\.html\?policy=.*&tab=terms#pas-policy_version$/.test(P.recordsHref(lp.id, "policy_version")) &&
+  /&tab=transactions&txn=TX1#pas-policy_transaction$/.test(P.recordsHref(lp.id, "policy_transaction", "TX1")) && /&tab=terms&term=2#pas-policy_term$/.test(P.recordsHref(lp.id, "policy_term", 2)) &&
+  /&tab=quote#pas-bind_request$/.test(P.recordsHref(lp.id, "bind_request")) && /&tab=cover#pas-policy_coverage$/.test(P.recordsHref(lp.id, "policy_coverage")));
+check("every table has a home tab", P.PAS_ERD_TABLE_NAMES.every(function (n) { return P.recordsTab(n) !== "cover" || /^policy(_line|_coverage|_coverage_risk|_charge|_condition|_condition_scope)?$/.test(n); }));
 check("stored codes display as business words", P.displayValue("within_authority") === "Within authority" && P.displayValue("insured_declined_offer") === "Insured declined offer" && P.displayValue("holder") === "Named insured" && P.displayValue("sumInsured") === "Sum insured" && P.displayValue("POL-2026-0001-V2") === "POL-2026-0001-V2" && P.displayValue("$1,200") === "$1,200");
 check("column names display as business words", P.displayHeader("policy_version_id", false) === "Version" && P.displayHeader("policy_condition_id", true) === "ID" && P.displayHeader("is_out_of_sequence", false) === "Out of sequence");
 var subRow = lp.history.find(function (h) { return h.type === "Submission"; });

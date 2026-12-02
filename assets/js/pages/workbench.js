@@ -98,7 +98,7 @@
             actionCell = ui.h("span", { style: { fontSize: "11px", color: "var(--color-muted)" } }, "—");
           }
           var termNo = t.h.termNumber || ((PAS.termOnDate(t.p, t.h.date) || {}).termNumber) || t.p.termNumber;
-          return [seqSpan, policyBtn, ui.modulePill(t.h.type), ui.erdRef(PAS.termIdOf(t.p.id, termNo), PAS.recordsHref(t.p.id, "policy_term")), ui.txnStatusBadge(t.h.status, t.h.type, t.h.meta), PAS.fmtDate(t.h.date), recordedSpan, t.h.user, actionCell];
+          return [seqSpan, policyBtn, ui.modulePill(t.h.type), ui.erdRef(PAS.termIdOf(t.p.id, termNo), PAS.recordsHref(t.p.id, "policy_term", termNo)), ui.txnStatusBadge(t.h.status, t.h.type, t.h.meta), PAS.fmtDate(t.h.date), recordedSpan, t.h.user, actionCell];
         }),
         emptyText: "No transactions match these filters.",
       }));

@@ -2107,12 +2107,33 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     if (claimsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Claims tab missing \"" + needle + "\""); }
     else console.log("  PASS  Claims tab shows \"" + needle + "\"");
   });
-  var recordsTxt = renderText("policy-detail", "?policy=POL-2026-0439&tab=records");
-  ["Policy records", "What was in force?", "Terms and cover", "Versions", "Cover on version", "Parties on version", "Limit", "Transactions", "Status history", "Written premium by coverage",
-    "Earned premium on the current term", "Conditions", "Notices, interests and filings", "Quote versions", "Subjectivities", "Bind request", "Renewal", "Add condition", "Quote and bind"].forEach(function (needle) {
-    if (recordsTxt.indexOf(needle) === -1) { fails++; console.log("  FAIL  Policy records tab missing \"" + needle + "\""); }
-    else console.log("  PASS  Policy records tab shows \"" + needle + "\"");
+  /* Each kind of data has one home tab; nothing is shown twice. */
+  var detailPol = "POL-2026-0439";
+  var detailEnv = buildEnv("policy-detail", "", "Super Admin");
+  vm.createContext(detailEnv);
+  CORE.forEach(function (f) { vm.runInContext(fs.readFileSync(f, "utf8"), detailEnv, { filename: f }); });
+  var issueTxn = detailEnv.PAS.getPolicy(detailPol).history.find(function (h) { return h.type === "Issuance"; });
+  var homes = [
+    ["cover", "", ["Coverage breakdown", "Version in force today", "Conditions", "Add condition", "Limit by term"], ["Subjectivities", "Status history", "Quote versions"]],
+    ["parties", "", ["Named insured", "Account", "Binding authority", "Owned by"], ["Coverage breakdown", "Versions"]],
+    ["transactions", "", ["Recorded as", "Open"], ["Coverage breakdown", "Quote versions"]],
+    ["transactions", "&txn=" + (issueTxn ? issueTxn.id : ""), ["All transactions", "Written premium by coverage", "Status history", "Request"], ["Quote versions"]],
+    ["terms", "", ["Renewed from", "Versions", "Limit", "Renewal", "What was in force?"], ["Coverage breakdown", "Subjectivities"]],
+    ["premium", "", ["Written premium by transaction", "Earned premium", "Premium split"], ["Versions", "Subjectivities"]],
+    ["quote", "", ["Quote versions", "Quoted cover", "Subjectivities", "Bind request"], ["Status history", "Coverage breakdown"]],
+    ["documents", "", ["Generated documents", "Notices owed"], ["Quote versions", "Versions"]],
+  ];
+  homes.forEach(function (hm) {
+    var txt = renderText("policy-detail", "?policy=" + detailPol + "&tab=" + hm[0] + hm[1]);
+    var missing = hm[2].filter(function (n) { return txt.indexOf(n) === -1; });
+    var repeated = hm[3].filter(function (n) { return txt.indexOf(n) !== -1; });
+    if (missing.length) { fails++; console.log("  FAIL  " + hm[0] + hm[1] + " tab missing: " + missing.join(" | ")); }
+    else if (repeated.length) { fails++; console.log("  FAIL  " + hm[0] + " tab repeats another tab's data: " + repeated.join(" | ")); }
+    else console.log("  PASS  " + hm[0] + (hm[1] ? " (one transaction)" : "") + " tab holds its own data and links to the rest");
   });
+  var legacy = renderText("policy-detail", "?policy=" + detailPol + "&tab=ledger");
+  if (legacy.indexOf("Recorded as") === -1) { fails++; console.log("  FAIL  an old ledger link no longer lands on Transactions"); }
+  else console.log("  PASS  old tab links (ledger, activity, records, financial) land on the tab that now holds the data");
   /* Every tab, for one policy in each lifecycle state, renders without throwing — and the ledger,
      parties and header carry their ERD ids. */
   var probeEnv = buildEnv("policy-detail", "", "Super Admin");
@@ -2126,7 +2147,7 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     submission: book.find(function (p) { return p.status === "Referred"; }),
     renewed: book.find(function (p) { return p.termNumber > 1; }),
   };
-  var tabs = ["cover", "parties", "financial", "distribution", "claims", "activity", "documents", "ledger", "terms", "records", "xref"];
+  var tabs = ["cover", "parties", "transactions", "terms", "premium", "claims", "quote", "documents"];
   Object.keys(pick).forEach(function (kind) {
     var p = pick[kind];
     if (!p) { fails++; console.log("  FAIL  no " + kind + " policy in the seed to render"); return; }

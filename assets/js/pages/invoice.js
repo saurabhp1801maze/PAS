@@ -71,8 +71,8 @@
     rb.appendChild(ui.kv({ k: "Policy ID", v: policy.id, mono: true }));
     rb.appendChild(ui.kv({ k: "Term number", v: inv.termNumber }));
     /* The ERD ties an invoice line to the policy transaction that billed it and the term it bills. */
-    rb.appendChild(ui.kv({ k: "Policy term", v: ui.erdRef(PAS.termIdOf(policy.id, inv.termNumber), PAS.recordsHref(policy.id, "policy_term"), "Policy term"), what: "The term this invoice bills." }));
-    if (doc.transactionId) rb.appendChild(ui.kv({ k: "Billing transaction", v: ui.erdRef(doc.transactionId, PAS.recordsHref(policy.id, "policy_transaction"), "The ledger row that generated this invoice"), what: "The ledger row this invoice was generated from." }));
+    rb.appendChild(ui.kv({ k: "Policy term", v: ui.erdRef(PAS.termIdOf(policy.id, inv.termNumber), PAS.recordsHref(policy.id, "policy_term", inv.termNumber), "Policy term"), what: "The term this invoice bills." }));
+    if (doc.transactionId) rb.appendChild(ui.kv({ k: "Billing transaction", v: ui.erdRef(doc.transactionId, PAS.recordsHref(policy.id, "policy_transaction", doc.transactionId), "The ledger row that generated this invoice"), what: "The ledger row this invoice was generated from." }));
     rb.appendChild(ui.kv({ k: "Quote number", v: inv.quoteNumber || "—", mono: !!inv.quoteNumber }));
     rb.appendChild(ui.kv({ k: "Rating version", v: inv.ratingVersion || "—" }));
     rb.appendChild(ui.kv({ k: "Underwritten by", v: inv.underwrittenBy || "—" }));
@@ -84,7 +84,7 @@
     /* Remittance — who actually gets paid out of the collected premium, and how much. Same
        computation as policy-detail's "Where the premium goes" tab (PAS.commissionRateOf +
        PAS.BROKER_COMMISSION_SHARE via PAS.invoicePayload), so the two can never disagree. */
-    var remit = ui.panel({ title: "Remittance", what: "How the collected premium is disbursed — same split as the policy's own Where the premium goes tab.", pad: 0 }, []);
+    var remit = ui.panel({ title: "Remittance", what: "How the collected premium is disbursed — same split as the policy's own Premium & commission tab.", pad: 0 }, []);
     remit.querySelector(".panel-body").appendChild(ui.dataTable({
       columns: ["Party", "Detail", "Amount"],
       rows: [

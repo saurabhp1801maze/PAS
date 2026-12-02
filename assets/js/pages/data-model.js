@@ -276,7 +276,7 @@
     var pasPanel = ui.panel({
       title: "PAS tables in the Veridex v4.25 ERD",
       what: "All " + PAS.PAS_ERD_TABLE_NAMES.length + " tables in the ERD's PAS schema (Modules 9, 10 and 27), with how many rows the book holds in each. Every row carries tenant_id and org_id.",
-      why: "Recorded tables are written when a change is saved. Derived tables are built from data already stored, so they cannot disagree with it. Open any policy's PAS records tab to see its rows.",
+      why: "Recorded tables are written when a change is saved. Derived tables are built from data already stored, so they cannot disagree with it. Open any policy to see its rows, each on the tab that owns it (cover, parties, transactions, terms, premium, quote, documents).",
       pad: 0,
     }, []);
     pasPanel.querySelector(".panel-body").appendChild(ui.dataTable({

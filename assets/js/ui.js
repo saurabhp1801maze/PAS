@@ -949,7 +949,7 @@
   }
 
   /* ERD reference chip — the Veridex v4.25 id of a PAS record, linking to its row on the policy's
-     PAS records tab when an href is given. */
+     home tab on the policy page when an href is given. */
   function erdRef(label, href, title) {
     var attrs = { class: "erd-ref", title: title || "" };
     if (href) { attrs.href = href; return h("a", attrs, label); }
@@ -960,9 +960,9 @@
   function erdRefRow(p) {
     var row = h("div", { class: "erd-ref-row" });
     if (!PAS.termIdOf) return row;
-    row.appendChild(erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term"), "Current term"));
+    row.appendChild(erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term", p.termNumber), "Current term"));
     var v = PAS.currentVersion && PAS.currentVersion(p);
-    if (v) row.appendChild(erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version"), "Policy version in force today"));
+    if (v) row.appendChild(erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version", v.termNumber), "Policy version in force today"));
     if (PAS.partyIdOf && p.holder) row.appendChild(erdRef(PAS.partyIdOf(p.holder), PAS.recordsHref(p.id, "policy_party"), "Named insured's party ID"));
     return row;
   }

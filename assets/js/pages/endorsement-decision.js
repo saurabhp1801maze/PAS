@@ -68,7 +68,7 @@
     left.push(ui.kv({ k: "Change type", v: h.meta.changeType, what: "What is being altered." }));
     left.push(ui.kv({ k: "Materiality", v: h.meta.materiality, what: "Material changes alter the risk and need sign-off.", rule: "Material endorsements are never auto-applied." }));
     left.push(ui.kv({ k: "Requested", v: PAS.fmtDate(h.date), what: "Business date the change was requested." }));
-    left.push(ui.kv({ k: "Transaction", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode("#" + h.seq), ui.erdRef("Endorsement", PAS.recordsHref(p.id, "policy_endorsement"), "Reason: " + PAS.displayValue(PAS.erdReasonCodeOf(h)))]), what: "Position in the policy ledger." }));
+    left.push(ui.kv({ k: "Transaction", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode("#" + h.seq), ui.erdRef("Endorsement", PAS.recordsHref(p.id, "policy_endorsement", h.id), "Reason: " + PAS.displayValue(PAS.erdReasonCodeOf(h)))]), what: "Position in the policy ledger." }));
     var effDate = (h.meta && h.meta.effectiveDate) || h.date;
     left.push(ui.kv({ k: "Effective", v: PAS.fmtDate(effDate), what: "The date the change applies from — the new policy version starts here." }));
     left.push(ui.h("div", { class: "mt-13" }, ui.callout("warn", h.detail)));
@@ -83,7 +83,7 @@
           columns: ["Version", "Applies", "Premium now", "Premium after approval"],
           rows: affected.map(function (v) {
             var delta = Number(h.meta && h.meta.premiumImpact) || 0;
-            return [ui.erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version")), PAS.fmtDate(v.effectiveFrom) + " → " + PAS.fmtDate(v.effectiveTo), v.snapshot.premium == null ? "—" : PAS.money(v.snapshot.premium), v.snapshot.premium == null ? "—" : PAS.money(v.snapshot.premium + delta)];
+            return [ui.erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version", v.termNumber)), PAS.fmtDate(v.effectiveFrom) + " → " + PAS.fmtDate(v.effectiveTo), v.snapshot.premium == null ? "—" : PAS.money(v.snapshot.premium), v.snapshot.premium == null ? "—" : PAS.money(v.snapshot.premium + delta)];
           }),
         }));
         left.push(vwrap);

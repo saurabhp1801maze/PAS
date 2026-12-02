@@ -188,7 +188,7 @@
       var coverWrap = ui.h("div", { class: "mt-14" });
       coverWrap.appendChild(ui.tipLabel({ text: "Cover after approval", what: "How the policy versions change.", why: "Cover is recorded per version, so a claim with a loss date before the effective date stays covered.", className: "label-11 block mb-9" }));
       var splitV = PAS.versionAt(p, effDate) || PAS.currentVersion(p);
-      if (splitV) coverWrap.appendChild(ui.kv({ k: "Covered until", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode(PAS.fmtDate(PAS.addDays(effDate, -1))), ui.erdRef(splitV.policyVersionId, PAS.recordsHref(p.id, "policy_version"), "This version ends on the effective date")]), what: "The version in force on the effective date ends there." }));
+      if (splitV) coverWrap.appendChild(ui.kv({ k: "Covered until", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode(PAS.fmtDate(PAS.addDays(effDate, -1))), ui.erdRef(splitV.policyVersionId, PAS.recordsHref(p.id, "policy_version", splitV.termNumber), "This version ends on the effective date")]), what: "The version in force on the effective date ends there." }));
       coverWrap.appendChild(ui.kv({ k: "Not covered from", v: PAS.fmtDate(effDate), what: "A new policy version with status Cancelled starts on the effective date." }));
       coverWrap.appendChild(ui.kv({ k: "Recorded as", v: ui.erdRef("Cancellation — " + q.type, PAS.recordsHref(p.id, "policy_cancellation"), "Initiated by " + initiatedBy), what: "How this decision is recorded on the policy." }));
       right.push(coverWrap);

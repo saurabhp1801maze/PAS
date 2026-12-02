@@ -1303,8 +1303,25 @@
     var t = erdTxnType(p, h);
     return t ? VALUE_WORDS[t] : null;
   };
-  PAS.recordsHref = function (policyId, table) {
-    return "policy-detail.html?policy=" + encodeURIComponent(policyId) + "&tab=records" + (table ? "#pas-" + table : "");
+  /* Each kind of record has one home tab on the policy page; every link to it goes there. */
+  var RECORD_TAB = {
+    policy: "cover", policy_line: "cover", policy_coverage: "cover", policy_coverage_risk: "cover", policy_charge: "cover",
+    policy_condition: "cover", policy_condition_scope: "cover",
+    policy_party: "parties", policy_additional_interest: "parties",
+    policy_term: "terms", policy_version: "terms", policy_limit_bucket: "terms", policy_limit_bucket_coverage: "terms", renewal_case: "terms", renewal_decision: "terms",
+    policy_transaction: "transactions", policy_cancellation: "transactions", policy_endorsement: "transactions", policy_reinstatement: "transactions",
+    policy_premium_audit: "transactions", policy_audit_exposure: "transactions", policy_transaction_change: "transactions", policy_transaction_status_history: "transactions",
+    policy_transaction_premium: "premium", earned_premium: "premium", policy_charge_earning: "premium",
+    policy_form: "documents", policy_notice_obligation: "documents", policy_filing_action: "documents",
+    quote: "quote", quote_version: "quote", quote_line: "quote", quote_coverage: "quote", quote_coverage_risk: "quote", quote_charge: "quote",
+    quote_form: "quote", quote_condition: "quote", quote_condition_scope: "quote", bind_request: "quote",
+  };
+  PAS.recordsTab = function (table) { return RECORD_TAB[table] || "cover"; };
+  /* key, when given, opens one record: a transaction id on Transactions, a term number on Terms. */
+  PAS.recordsHref = function (policyId, table, key) {
+    var tab = PAS.recordsTab(table);
+    var extra = key == null ? "" : tab === "transactions" ? "&txn=" + encodeURIComponent(key) : tab === "terms" ? "&term=" + encodeURIComponent(key) : "";
+    return "policy-detail.html?policy=" + encodeURIComponent(policyId) + "&tab=" + tab + extra + (table ? "#pas-" + table : "");
   };
   /* The version in force today, or the latest one when today is outside every term. */
   PAS.currentVersion = function (p) {

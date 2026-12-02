@@ -32,12 +32,12 @@
     var rcase = PAS.renewalCaseOf(p, h.id);
     if (rcase) {
       left.push(ui.tipLabel({ text: "Renewal case", what: "Tracks this expiring term from offer to the new term.", className: "label-11 block mb-10" }));
-      left.push(ui.kv({ k: "Case", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(rcase.renewalCaseId, PAS.recordsHref(p.id, "renewal_case"), "Renewal case"), ui.pill(rcase.status === "offered" ? "blue" : rcase.status === "accepted" ? "green" : "amber", PAS.displayValue(rcase.status))]), what: "Underwriting review until a renewal notice goes out, then offered." }));
+      left.push(ui.kv({ k: "Case", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(rcase.renewalCaseId, PAS.recordsHref(p.id, "renewal_case", p.termNumber), "Renewal case"), ui.pill(rcase.status === "offered" ? "blue" : rcase.status === "accepted" ? "green" : "amber", PAS.displayValue(rcase.status))]), what: "Underwriting review until a renewal notice goes out, then offered." }));
       left.push(ui.kv({ k: "Target offer date", v: PAS.fmtDate(rcase.targetOfferDate), what: PAS.RENEWAL_LEAD_DAYS + " days before expiry." }));
       left.push(ui.kv({ k: "Non-renewal notice due", v: PAS.fmtDate(rcase.nonrenewalNoticeDue), what: "Last day a non-renewal notice can be served on time." }));
     }
     left.push(ui.tipLabel({ text: "Expiring term", what: "The term now coming to an end.", className: "label-11 block mb-10" }));
-    left.push(ui.kv({ k: "Expiring term", v: ui.erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term"), "Expiring term"), what: "The term this renewal replaces." }));
+    left.push(ui.kv({ k: "Expiring term", v: ui.erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term", p.termNumber), "Expiring term"), what: "The term this renewal replaces." }));
     left.push(ui.kv({ k: "Current term", v: PAS.fmtDate(p.effectiveDate) + " → " + PAS.fmtDate(p.expirationDate), what: "Term being renewed out of." }));
     left.push(ui.kv({ k: "Days to expiry", v: rc.daysToExpiry + " days", what: "Time remaining." }));
     left.push(ui.kv({ k: "Notice requirement", v: PAS.RENEWAL_LEAD_DAYS + " days", what: "Statutory lead time.", rule: "Serving later than this is a compliance exception, not a scheduling slip." }));

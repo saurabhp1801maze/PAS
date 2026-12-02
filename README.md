@@ -84,10 +84,10 @@ A rating-engine hand-off is simulated end to end from **Integration → Import q
 | Feature | What it does in the demo |
 |---|---|
 | **Policy register** | Searchable book of all policies with status, product, state filters |
-| **Policy detail** | Tabbed single-policy view — financial performance, premium-split distribution, per-vehicle drivers, and full lifecycle activity/decisions, across auto, commercial, and personal policies |
+| **Policy detail** | Tabbed single-policy view where each kind of data has one home tab and everything else links to it: Cover (coverages, fees, conditions), Parties, Vehicles & drivers, Transactions (open any row for its full detail), Terms & renewals (open a term for its versions, limit and renewal), Premium & commission, Claims & risk, Quote & bind, Documents & notices. Laid out to match the Veridex v4.25 ERD |
 | **Policy document** | Full-detail, print/PDF-ready document per policy, generated on issue or import |
 | **Invoice** | Itemized invoice generated from the bound quote/policy premium, with Print, Download (JSON), and Send-to-accounts |
-| **Transaction ledger** | Append-only history per policy; workbench view across the whole book, scoped to the request types a Broker/MGA role can actually raise |
+| **Transactions** | Append-only history per policy, each row opening to its decision, premium, changes, status history and notices; workbench view across the whole book, scoped to the request types a Broker/MGA role can actually raise |
 | **Held transactions** | Pending changes leave the policy untouched until an admin approves or declines |
 | **Multi-level approval** | Supervisor/Carrier approval steps on material/high-value transactions |
 | **SLA tracking** | Pending queue shows hours until SLA breach |

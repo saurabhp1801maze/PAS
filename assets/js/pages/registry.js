@@ -3,7 +3,7 @@
   "use strict";
   var PAS = window.PAS, ui = PAS.ui;
 
-  var STATUS_BUCKETS = PAS.STATUS_BUCKETS, BUCKET_TONE = PAS.BUCKET_TONE, statusBucket = PAS.statusBucket;
+  var STATUS_BUCKETS = PAS.STATUS_BUCKETS, BUCKET_TONE = PAS.BUCKET_TONE, bucketOf = PAS.bucketOf;
 
   /* Same thresholds the Dashboard's own financial view and every Broker/MGA/Reinsurer record
      screen use, so a loss/combined ratio never reads "healthy" here and "hot" there for the same
@@ -53,6 +53,7 @@
         { label: "Total records", value: filteredPolicies.length, tip: "Submissions plus policies, " + pt.noteText() + filterSuffix + "." },
         { label: "In force", value: filteredPolicies.filter(function (p) { return p.status === "Active"; }).length, tone: "green", tip: "Issued, not cancelled or expired." },
         { label: "Pre-issue", value: filteredPolicies.filter(function (p) { return ["Referred", "Bound"].indexOf(p.status) !== -1; }).length, tone: "amber", tip: "Submissions and bound-not-issued." },
+        { label: "Issue failed", value: filteredPolicies.filter(function (p) { return bucketOf(p) === "Issue Failed"; }).length, tone: "red", tip: "Bound, but the issue run failed. Open one to check it and issue." },
         { label: "Closed", value: filteredPolicies.filter(function (p) { return ["Cancelled", "Expired", "Non-renewed", "Declined"].indexOf(p.status) !== -1; }).length, tip: "No longer on risk." },
       ]));
 
@@ -117,7 +118,7 @@
 
     function match(p) {
       return inPeriod(p)
-        && (sf === "All" || statusBucket(p.status) === sf)
+        && (sf === "All" || bucketOf(p) === sf)
         && (pf === "All" || p.product === pf)
         && (stf === "All" || p.state === stf)
         && (p.holder.toLowerCase().indexOf(q.toLowerCase()) !== -1 || p.id.toLowerCase().indexOf(q.toLowerCase()) !== -1);
@@ -133,7 +134,7 @@
         { key: "record", label: "Record", locked: true, sortValue: function (p) { return p.id; }, cell: function (p) { return ui.cellId(p.id); } },
         { key: "insured", label: "Insured", locked: true, sortValue: function (p) { return (p.holder || "").toLowerCase(); }, cell: function (p) { return ui.cellName(p.holder); } },
         { key: "product", label: "Product", sortValue: function (p) { return p.product || ""; }, cell: function (p) { return p.product; } },
-        { key: "status", label: "Status", what: "Position in the lifecycle state machine.", why: "Status decides which actions are legal on this record.", sortValue: function (p) { return statusBucket(p.status); }, cell: function (p) { var b = statusBucket(p.status); return ui.pill(BUCKET_TONE[b], PAS.bucketLabel(b)); } },
+        { key: "status", label: "Status", what: "Position in the lifecycle state machine.", why: "Status decides which actions are legal on this record.", sortValue: function (p) { return bucketOf(p); }, cell: function (p) { var b = bucketOf(p); return ui.pill(BUCKET_TONE[b], PAS.bucketLabel(b)); } },
         { key: "premium", label: "Premium", what: "Annual written premium.", sortValue: function (p) { return p.premium || 0; }, cell: function (p) { return PAS.money(p.premium); } },
         { key: "term", label: "Term", what: "Effective and expiry dates of the current term.", sortValue: function (p) { return p.effectiveDate || ""; }, cell: function (p) { return PAS.fmtDate(p.effectiveDate) + " → " + PAS.fmtDate(p.expirationDate); } },
         { key: "policyTerm", label: "Policy term", what: "The current term of this policy.", sortValue: function (p) { return p.termNumber || 0; }, cell: function (p) { return ui.erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term", p.termNumber)); } },
@@ -161,7 +162,7 @@
       var rows = policies.filter(match);
       var header = ["id", "holder", "product", "status", "premium", "effectiveDate", "expirationDate", "state"];
       var lines = [header.join(",")].concat(rows.map(function (p) {
-        return [p.id, JSON.stringify(p.holder || ""), JSON.stringify(p.product || ""), PAS.statusLabel(p.status), p.premium, p.effectiveDate, p.expirationDate, JSON.stringify(p.state || "")].join(",");
+        return [p.id, JSON.stringify(p.holder || ""), JSON.stringify(p.product || ""), bucketOf(p) === "Issue Failed" ? "Issue Failed" : PAS.statusLabel(p.status), p.premium, p.effectiveDate, p.expirationDate, JSON.stringify(p.state || "")].join(",");
       }));
       var blob = new Blob([lines.join("\n")], { type: "text/csv" });
       var a = document.createElement("a");

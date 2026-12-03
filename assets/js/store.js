@@ -1614,6 +1614,18 @@ var CLAIMS_BY_ID = {
     ]);
   }
 
+  /* Bound policies whose issue run failed: every gate passed, but a step of issuing did not finish.
+     They stay Bound (cover runs under the binder) until someone checks the failure and issues. */
+  var ISSUE_FAILURES = {
+    "POL-2026-0163": { failedOn: "2026-08-18", step: "Document generation", reason: "The policy schedule could not be rendered: the insured's address is missing a postal code.", check: "Confirm the insured's address and postal code." },
+    "POL-2026-0165": { failedOn: "2026-08-19", step: "Billing hand-off", reason: "Billing rejected the issue request: no payment plan was selected.", check: "Confirm the payment plan with the producer." },
+    "POL-2026-0166": { failedOn: "2026-08-19", step: "Compliance screening", reason: "The sanctions screening service timed out, so no result was returned.", check: "Run the screening again and confirm it is clear." },
+    "POL-2026-0167": { failedOn: "2026-08-20", step: "Policy numbering", reason: "The policy number service did not respond.", check: "Confirm no policy number was already assigned to this binder." },
+  };
+  function seedIssueFailure(p) {
+    if (p.status === "Bound" && ISSUE_FAILURES[p.id]) p.issueFailure = Object.assign({}, ISSUE_FAILURES[p.id]);
+  }
+
   function seedPolicies() {
     var list = fetchSeedRecords();
     list.forEach(function (p) {
@@ -1624,6 +1636,7 @@ var CLAIMS_BY_ID = {
         var docShape = STATUS_DOC[p.status] || ["Policy schedule", "Schedule"];
         p.documents = [{ id: uid("DOC"), name: docShape[0], version: 1, generatedAt: p.submittedOn || p.effectiveDate, type: docShape[1] }];
       }
+      seedIssueFailure(p);
       backfillOverdueIssuance(p);
       backfillEndorsementTrail(p);
       seedExtraCancelRequest(p);
@@ -2215,8 +2228,10 @@ var CLAIMS_BY_ID = {
   /* The record's real lifecycle status (7 values) is what every rule in this app keys off of —
      this is only a coarser 4-bucket *display* grouping layered on top, shared by every screen
      that lists policies (Policy Register, and the Brokers/MGA/Carrier/Customer detail tables). */
-  PAS.STATUS_BUCKETS = ["Active", "On Hold", "Expired", "Canceled"];
-  PAS.BUCKET_TONE = { Active: "green", "On Hold": "amber", Expired: "gray", Canceled: "red" };
+  PAS.STATUS_BUCKETS = ["Active", "On Hold", "Issue Failed", "Expired", "Canceled"];
+  PAS.BUCKET_TONE = { Active: "green", "On Hold": "amber", "Issue Failed": "red", Expired: "gray", Canceled: "red" };
+  /* The bucket of a whole record: a bound policy whose issue run failed is its own bucket. */
+  PAS.bucketOf = function (p) { return p.status === "Bound" && p.issueFailure ? "Issue Failed" : PAS.statusBucket(p.status); };
   PAS.statusBucket = function (status) {
     if (status === "Active") return "Active";
     if (status === "Referred" || status === "Bound") return "On Hold";
@@ -2264,6 +2279,8 @@ var CLAIMS_BY_ID = {
      the automatic path (e.g. a subjectivity satisfied through a channel other than this app). */
   function issueGatesPass(p) {
     if (p.status !== "Bound" || !p.binder) return false;
+    /* A failed issue is never retried unattended: someone has to check it first. */
+    if (p.issueFailure) return false;
     if (daysBetween(todayISO(), p.binder.expiryDate) < 0) return false;
     return ((p.binder.subjectivities || []).filter(blocksIssue)).length === 0;
   }
@@ -2300,6 +2317,7 @@ var CLAIMS_BY_ID = {
     });
     return Object.assign({}, t, {
       status: "Active",
+      issueFailure: null,
       conditions: conditions,
       /* A pre-issue Quote/Application (the placeholder backfilled onto every Referred/Bound
          record so nothing shows zero documents) is superseded the moment the real contract
@@ -2331,8 +2349,17 @@ var CLAIMS_BY_ID = {
       return t;
     });
   };
+  /* Records that someone has checked what made the issue fail. Only then can it be issued. */
+  PAS.checkIssueFailure = function (id, note) {
+    return patch(id, function (p) {
+      if (!p.issueFailure) return p;
+      return Object.assign({}, p, { issueFailure: Object.assign({}, p.issueFailure, { checkedOn: todayISO(), checkNote: note || "" }) });
+    });
+  };
+  PAS.issueFailureOpen = function (p) { return !!(p.issueFailure && !p.issueFailure.checkedOn); };
   PAS.issuePolicy = function (id, audit) {
     return patch(id, function (p) {
+      if (PAS.issueFailureOpen(p)) return p;
       var issued = doIssue(p, false);
       if (!audit) return issued;
       var last = issued.history[issued.history.length - 1];

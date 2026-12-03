@@ -20,7 +20,7 @@
         { label: "Open SLA breaches", value: 0, tone: "green", tip: "SLA = Service Level Agreement, the turnaround commitment for each servicing category. Requests still open past that target." },
       ],
       columns: ["Policy", "Insured", { label: "Status", what: "Servicing is available in any lifecycle state." }, "Product", { label: "Requests", what: "Servicing entries already logged against this policy." }],
-      rows: policies.map(function (x) { return [ui.cellId(x.id), ui.cellName(x.holder), ui.badge(x.status), x.product, x.history.filter(function (h) { return h.type === "Servicing"; }).length]; }),
+      rows: policies.map(function (x) { return [ui.cellId(x.id), ui.cellName(x.holder), ui.policyBadge(x), x.product, x.history.filter(function (h) { return h.type === "Servicing"; }).length]; }),
       empty: "No policies.",
       onOpen: function (i) { location.href = "servicing-decision.html?policy=" + encodeURIComponent(policies[i].id); },
     });

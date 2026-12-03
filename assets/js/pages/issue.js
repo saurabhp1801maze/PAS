@@ -20,7 +20,7 @@
     var rows = q.map(function (p) {
       var unmet = ((p.binder && p.binder.subjectivities) || []).filter(PAS.subjectivityBlocksIssue).length;
       var highValue = unmet === 0 && PAS.requiresManualIssue(p);
-      var reason = unmet > 0 ? "blocked" : highValue ? "review" : "ready";
+      var reason = p.issueFailure ? "failed" : unmet > 0 ? "blocked" : highValue ? "review" : "ready";
       return { p: p, unmet: unmet, highValue: highValue, reason: reason };
     });
     var recent = PAS.autoIssuedSince(policies, Date.now() - 24 * 3600000);
@@ -34,11 +34,12 @@
     page.appendChild(ui.kpiRow([
       { label: "Awaiting issue", value: q.length, tone: "amber", tip: "Bound with no formal contract yet." },
       { label: "Blocked", value: rows.filter(function (r) { return r.reason === "blocked"; }).length, tone: "red", tip: "An outstanding subjectivity prevents issue.", why: "Live cover with unmet conditions is the riskiest state in the book." },
+      { label: "Issue failed", value: rows.filter(function (r) { return r.reason === "failed"; }).length, tone: "red", tip: "The issue run did not finish. Check the failure, then issue." },
       { label: "Needs review", value: rows.filter(function (r) { return r.reason === "review"; }).length, tone: "indigo", tip: "Every gate cleared, but premium is over " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + " — the pipeline holds it for a human to confirm rather than issuing it unattended." },
       { label: "Premium bound", value: PAS.moneyShort(q.reduce(function (s, x) { return s + x.premium; }, 0)), tip: "Premium on risk under binders." },
     ]));
 
-    var reasonPill = { blocked: ui.pill("red", "Blocked", "alert-triangle"), review: ui.pill("indigo", "High value — review", "clock"), ready: ui.pill("green", "Ready", "check-circle-2") };
+    var reasonPill = { failed: ui.pill("red", "Issue Failed", "x-circle"), blocked: ui.pill("red", "Blocked", "alert-triangle"), review: ui.pill("indigo", "High value — review", "clock"), ready: ui.pill("green", "Ready", "check-circle-2") };
 
     page.appendChild(ui.tipLabel({ text: "AWAITING ISSUE (" + rows.length + ")", what: "Bound policies with no formal contract yet — auto-issues the instant nothing is left blocking it.", className: "label-11 block mb-9" }));
     var awaitingTable = ui.sortableTable({

@@ -400,7 +400,7 @@
     pb.appendChild(ui.kv({ k: "Owned by", v: rec.policy.tenant_id + " · " + rec.policy.org_id, mono: true, what: "The tenant and organisation every record on this policy belongs to." }));
     pb.appendChild(ui.kv({ k: "ETag", v: policy.etag || PAS.getPolicyEtag(policy.id), mono: true, what: "Concurrency token for PAS API writes." }));
     pb.appendChild(ui.kv({ k: "Auto-renew", v: policy.autoRenew ? "Yes" : "No" }));
-    pb.appendChild(ui.kv({ k: "Status", v: ui.badge(policy.status) }));
+    pb.appendChild(ui.kv({ k: "Status", v: ui.policyBadge(policy) }));
     if (policy.binder) {
       /* The binder's own facts; the subjectivities and the bind request live on Quote & bind. */
       pb.appendChild(ui.tipLabel({ text: "Binder", what: "Provisional cover note — legal evidence of cover until formal issue.", className: "label-11 block mt-13 mb-9" }));

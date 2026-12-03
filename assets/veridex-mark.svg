@@ -1,0 +1,34 @@
+<svg width="98" height="61" viewBox="0 0 98 61" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M0 0.163025H17.4949L38.7599 31.8828L30.9219 50.4974L0 0.163025Z" fill="#91321E"/>
+<path d="M39.633 0H71.2031C84.6633 0 95.9738 16.2674 96.8998 31.5568C98.388 42.9994 86.3169 55.3874 75.4032 58.0606C71.4876 59.0908 66.9171 60.0818 64.192 60.0818H44.5144L53.8273 45.327C56.7509 45.9986 60.8848 45.6791 65.2833 45.6791C76.7393 45.4248 82.9303 38.1746 82.8443 27.6448C82.4144 21.8094 80.9262 18.0278 76.5938 14.6374C72.2614 13.529 62.9022 13.6268 47.6562 13.6268L39.633 0Z" fill="url(#paint0_linear_8_83)"/>
+<path d="M39.633 0H71.2031C82.9674 0 93.0893 12.4265 96.0716 25.7651C93.0635 20.2968 84.2995 16.2022 76.5938 14.6374C72.2614 13.529 62.9022 13.6268 47.6562 13.6268L39.633 0Z" fill="url(#paint1_linear_8_83)"/>
+<path d="M46.6971 18.2234H64.5888L36.4714 60.0818L29.6652 48.737C29.1361 42.7386 33.4685 38.468 37.9993 31.5242L46.6971 18.2234Z" fill="url(#paint2_linear_8_83)"/>
+<defs>
+<linearGradient id="paint0_linear_8_83" x1="-15.2811" y1="19.1375" x2="17.5441" y2="-29.3445" gradientUnits="userSpaceOnUse">
+<stop stop-color="#872D1B"/>
+<stop offset="0.06" stop-color="#8D301C"/>
+<stop offset="0.245" stop-color="#9E3920"/>
+<stop offset="0.429" stop-color="#B14524"/>
+<stop offset="0.614" stop-color="#C35127"/>
+<stop offset="0.799" stop-color="#9F3A21"/>
+<stop offset="0.984" stop-color="#892E1C"/>
+<stop offset="1" stop-color="#872D1B"/>
+</linearGradient>
+<linearGradient id="paint1_linear_8_83" x1="34.2708" y1="14.1712" x2="88.002" y2="38.5404" gradientUnits="userSpaceOnUse">
+<stop stop-color="#8D301D"/>
+<stop offset="0.053" stop-color="#93341E"/>
+<stop offset="0.272" stop-color="#AD4223"/>
+<stop offset="0.491" stop-color="#C65428"/>
+<stop offset="0.71" stop-color="#D86B35"/>
+<stop offset="0.928" stop-color="#EC8345"/>
+<stop offset="1" stop-color="#F38A4A"/>
+</linearGradient>
+<linearGradient id="paint2_linear_8_83" x1="-16.9234" y1="16.9239" x2="15.9512" y2="-21.9247" gradientUnits="userSpaceOnUse">
+<stop stop-color="#ED8647"/>
+<stop offset="0.288" stop-color="#D76A34"/>
+<stop offset="0.575" stop-color="#C04F26"/>
+<stop offset="0.863" stop-color="#90311E"/>
+<stop offset="1" stop-color="#79231A"/>
+</linearGradient>
+</defs>
+</svg>

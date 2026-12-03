@@ -182,13 +182,15 @@ button { font-family: inherit; }
 
 .sidebar { width: 240px; background: var(--color-shell); padding: 15px 9px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; transition: width .15s ease; }
 .sidebar.collapsed { width: 56px; } /* vdx-sidebar--collapsed */
-.sidebar.collapsed .sidebar-brand-text, .sidebar.collapsed .nav-group-label,
+.sidebar.collapsed .sidebar-brand-logo, .sidebar.collapsed .nav-group-label,
 .sidebar.collapsed .nav-item-label, .sidebar.collapsed .reset-demo-label, .sidebar.collapsed .nav-collapse-label { display: none; }
 .sidebar.collapsed .nav-item, .sidebar.collapsed .reset-demo-btn, .sidebar.collapsed .nav-collapse-btn { justify-content: center; padding-inline: 0; }
-.sidebar-brand { display: flex; align-items: center; gap: 8px; padding: 0 7px 16px; }
-.sidebar-brand-mark { width: 24px; height: 24px; border-radius: 6px; background: var(--color-brand-gradient); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fff; line-height: 1; letter-spacing: -0.3px; }
-.sidebar-brand-name { font-size: 13px; font-weight: 800; color: #fff; line-height: 1.2; }
-.sidebar-brand-sub { font-size: 9px; color: var(--color-shell-text); }
+/* The full-colour VeriDex logo has dark lettering, so it sits on a white card in the dark sidebar.
+   A collapsed sidebar shows the mark alone. */
+.sidebar-brand { display: flex; justify-content: center; padding: 0 0 16px; }
+.sidebar-brand-logo { display: block; width: 100%; height: auto; background: #fff; border-radius: 8px; padding: 8px 10px; }
+.sidebar-brand-mark { display: none; width: 34px; height: auto; background: #fff; border-radius: 6px; padding: 3px; }
+.sidebar.collapsed .sidebar-brand-mark { display: block; }
 .nav-group { margin-bottom: 12px; }
 .nav-group-label { font-size: 11px; font-weight: 600; color: var(--color-shell-text); text-transform: uppercase; letter-spacing: 0.6px; padding: 0 8px 4px; }
 .nav-item { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; background: transparent; border: none; border-radius: 6px; padding-inline: 13px; margin-bottom: 1.5px; color: var(--color-shell-text); font-size: 13px; font-weight: 500; cursor: pointer; text-align: start; } /* vdx-nav-item: minHeight 44px */
@@ -237,7 +239,7 @@ button { font-family: inherit; }
   .sidebar { position: fixed; inset: 0 auto 0 0; z-index: var(--z-overlay); width: min(300px, 86vw); transform: translateX(-105%); box-shadow: 12px 0 34px rgba(10, 12, 30, .28); }
   .sidebar.mobile-open { transform: translateX(0); }
   .sidebar.collapsed { width: min(300px, 86vw); }
-  .sidebar.collapsed .sidebar-brand-text, .sidebar.collapsed .nav-group-label,
+  .sidebar.collapsed .sidebar-brand-logo, .sidebar.collapsed .nav-group-label,
   .sidebar.collapsed .nav-item-label, .sidebar.collapsed .reset-demo-label, .sidebar.collapsed .nav-collapse-label { display: initial; }
   .sidebar.collapsed .nav-item, .sidebar.collapsed .reset-demo-btn, .sidebar.collapsed .nav-collapse-btn { justify-content: flex-start; padding-inline: 13px; }
   .nav-scrim.show { display: block; }

@@ -128,7 +128,7 @@
               body.appendChild(ui.h("div", { class: "search-row-name" }, p.holder));
               body.appendChild(ui.h("div", { class: "search-row-meta" }, p.product + " · " + p.producer));
               row.appendChild(body);
-              row.appendChild(ui.badge(p.status));
+              row.appendChild(ui.policyBadge(p));
               row.addEventListener("click", function () { location.href = "policy-detail.html?policy=" + encodeURIComponent(p.id); });
               panelEl.appendChild(row);
             });

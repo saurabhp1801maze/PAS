@@ -462,7 +462,7 @@
       var states = ["All"].concat(Array.from(new Set(mine.map(function (p) { return p.state; }).filter(Boolean))).sort());
 
       function match(p) {
-        return (sf === "All" || PAS.statusBucket(p.status) === sf)
+        return (sf === "All" || PAS.bucketOf(p) === sf)
           && (pf === "All" || p.product === pf)
           && (stf === "All" || p.state === stf)
           && (p.holder.toLowerCase().indexOf(q.toLowerCase()) !== -1 || p.id.toLowerCase().indexOf(q.toLowerCase()) !== -1);
@@ -517,7 +517,7 @@
         { key: "record", label: "Record", locked: true, sortValue: function (p) { return p.id; }, cell: function (p) { return ui.cellId(p.id); } },
         { key: "insured", label: "Insured", locked: true, sortValue: function (p) { return (p.holder || "").toLowerCase(); }, cell: function (p) { return ui.cellName(p.holder); } },
         { key: "product", label: "Product", sortValue: function (p) { return p.product || ""; }, cell: function (p) { return p.product; } },
-        { key: "status", label: "Status", what: "Position in the lifecycle state machine.", sortValue: function (p) { return PAS.statusBucket(p.status); }, cell: function (p) { var b = PAS.statusBucket(p.status); return ui.pill(PAS.BUCKET_TONE[b], PAS.bucketLabel(b)); } },
+        { key: "status", label: "Status", what: "Position in the lifecycle state machine.", sortValue: function (p) { return PAS.bucketOf(p); }, cell: function (p) { var b = PAS.bucketOf(p); return ui.pill(PAS.BUCKET_TONE[b], PAS.bucketLabel(b)); } },
         { key: "premium", label: "Premium", sortValue: function (p) { return p.premium || 0; }, cell: function (p) { return PAS.money(p.premium); } },
         { key: "term", label: "Term", sortValue: function (p) { return p.effectiveDate || ""; }, cell: function (p) { return p.effectiveDate + " → " + p.expirationDate; } },
       ];

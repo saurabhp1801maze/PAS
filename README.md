@@ -216,6 +216,7 @@ The seeded book (1,108 policies) has every lifecycle scenario on file before any
 | Renewal notice sent, renewal pending | POL-2026-08803 |
 | Renewal declined by the insured · non-renewed by the insurer | POL-2026-08804 · POL-2026-0311 |
 | Premium audit (final, after expiry) | POL-2026-08805 |
+| Issue failed: check it, then issue | POL-2026-0163 · 0165 · 0166 · 0167 |
 | Address corrected by a second endorsement | POL-2026-08806 |
 | Non-payment cancellation declined (paid during the notice period) | POL-2026-08807 |
 | Correction (schedule reissued) | POL-2026-08808 |

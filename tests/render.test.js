@@ -1883,7 +1883,7 @@ console.log("\n  policy status: real terms are shown everywhere status is displa
      "Active policies" KPI links to registry.html?status=Active, and the Registry's own filter
      compares its <option value> straight against PAS.STATUS_BUCKETS/p.status. Renaming those
      strings (rather than just their display label) would silently break both. */
-  if (PS.STATUS_BUCKETS.join(",") !== "Active,On Hold,Expired,Canceled") { fails++; console.log("  FAIL  PAS.STATUS_BUCKETS canonical values must stay unchanged, got " + PS.STATUS_BUCKETS.join(",")); }
+  if (PS.STATUS_BUCKETS.join(",") !== "Active,On Hold,Issue Failed,Expired,Canceled") { fails++; console.log("  FAIL  PAS.STATUS_BUCKETS canonical values must stay unchanged, got " + PS.STATUS_BUCKETS.join(",")); }
   else console.log("  PASS  PAS.STATUS_BUCKETS canonical keys are untouched — only bucketLabel's display text changed");
   var activePolicy = PS.getPolicy("POL-2025-09112");
   if (!activePolicy || activePolicy.status !== "Active") { fails++; console.log("  FAIL  test fixture assumption wrong — expected POL-2025-09112 to genuinely have p.status === 'Active'"); }

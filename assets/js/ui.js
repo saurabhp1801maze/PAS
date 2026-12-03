@@ -135,6 +135,7 @@
      they don't get folded into the narrower badge spec. */
   function statusBadge(tone, text) { return h("span", { class: "status-badge", "data-tone": tone || "gray" }, text); }
   function badge(status) { return statusBadge(PAS.STATUS_TONE[status] || "gray", PAS.statusLabel ? PAS.statusLabel(status) : status); }
+  function policyBadge(p) { return p.status === "Bound" && p.issueFailure ? statusBadge("red", "Issue Failed") : badge(p.status); }
   function txnStatusBadge(status, txnType, meta) { return statusBadge(PAS.TXN_TONE[status] || "gray", PAS.txnStatusLabel ? PAS.txnStatusLabel(txnType, status, meta) : (status || "Completed")); }
   /* §10.2 Outcome Badge — decisioning-module outcomes (Accept/Decline/Refer/Load/Restrict/
      Evidence) get the `--outcome-*` tokens directly rather than the general tone system, per the
@@ -981,7 +982,7 @@
     wrap.appendChild(left);
     var rightWrap = h("div", { class: "record-head-right" });
     if (right) appendKids(rightWrap, right);
-    rightWrap.appendChild(badge(p.status));
+    rightWrap.appendChild(policyBadge(p));
     wrap.appendChild(rightWrap);
     return wrap;
   }
@@ -1454,7 +1455,7 @@
 
   PAS.ui = {
     h: h, append: appendKids, tooltip: tooltip, tipLabel: tipLabel, infoDot: infoDot,
-    pill: pill, statusBadge: statusBadge, badge: badge, txnStatusBadge: txnStatusBadge, outcomeBadge: outcomeBadge, modulePill: modulePill, initiatorPill: initiatorPill, requestedByCell: requestedByCell, tabs: tabs, emptyState: emptyState, diffPanel: diffPanel, stepper: stepper, drawer: drawer,
+    pill: pill, statusBadge: statusBadge, badge: badge, policyBadge: policyBadge, txnStatusBadge: txnStatusBadge, outcomeBadge: outcomeBadge, modulePill: modulePill, initiatorPill: initiatorPill, requestedByCell: requestedByCell, tabs: tabs, emptyState: emptyState, diffPanel: diffPanel, stepper: stepper, drawer: drawer,
     cellOpen: cellOpen, cellId: cellId, cellName: cellName, methodBadge: methodBadge, statusCodeBadge: statusCodeBadge,
     codeBlock: codeBlock, dataTable: dataTable, sortableTable: sortableTable, deskList: deskList, kpiRow: kpiRow, kpiSection: kpiSection, actionBar: actionBar,
     backLink: backLink, kv: kv, panel: panel, accordion: accordion, accordionSection: accordionSection, pageHeader: pageHeader, field: field, checkboxRow: checkboxRow, multiSelect: multiSelect,

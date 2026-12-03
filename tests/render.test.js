@@ -2159,7 +2159,7 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     ["underwriting-decision", "?policy=" + encodeURIComponent(pick.submission.id), ["QTE-" + pick.submission.id, "Revise the quote"]],
     ["workbench", "", ["Term", "-T1"]],
     ["approvals", "", ["Requested by"]],
-    ["registry", "", ["Policy term", "Version in force", "-T1"]],
+    ["registry", "", ["Term no", "Total claims", "Version in force", "-V"]],
     ["customers", "", ["Party ID", "PTY-"]],
     ["domain-model", "", ["Recorded as", "Endorsement, with its change type and the new version"]],
   ];

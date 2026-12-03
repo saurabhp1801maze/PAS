@@ -128,16 +128,17 @@
     /* `record` and `insured` are locked visible — without an identifying column the table would
        be useless to click into, so they're not offered in the Columns picker at all. */
     var registryTable = ui.sortableTable({
-      storageKey: "pas.registry.columns.v1",
-      defaultVisible: ["record", "insured", "product", "status", "premium", "term", "policyTerm", "version", "docs"],
+      storageKey: "pas.registry.columns.v2",
+      defaultVisible: ["record", "insured", "product", "status", "premium", "termNo", "claims", "version", "docs"],
       columns: [
         { key: "record", label: "Record", locked: true, sortValue: function (p) { return p.id; }, cell: function (p) { return ui.cellId(p.id); } },
         { key: "insured", label: "Insured", locked: true, sortValue: function (p) { return (p.holder || "").toLowerCase(); }, cell: function (p) { return ui.cellName(p.holder); } },
         { key: "product", label: "Product", sortValue: function (p) { return p.product || ""; }, cell: function (p) { return p.product; } },
         { key: "status", label: "Status", what: "Position in the lifecycle state machine.", why: "Status decides which actions are legal on this record.", sortValue: function (p) { return bucketOf(p); }, cell: function (p) { var b = bucketOf(p); return ui.pill(BUCKET_TONE[b], PAS.bucketLabel(b)); } },
         { key: "premium", label: "Premium", what: "Annual written premium.", sortValue: function (p) { return p.premium || 0; }, cell: function (p) { return PAS.money(p.premium); } },
-        { key: "term", label: "Term", what: "Effective and expiry dates of the current term.", sortValue: function (p) { return p.effectiveDate || ""; }, cell: function (p) { return PAS.fmtDate(p.effectiveDate) + " → " + PAS.fmtDate(p.expirationDate); } },
-        { key: "policyTerm", label: "Policy term", what: "The current term of this policy.", sortValue: function (p) { return p.termNumber || 0; }, cell: function (p) { return ui.erdRef(PAS.termIdOf(p.id, p.termNumber), PAS.recordsHref(p.id, "policy_term", p.termNumber)); } },
+        { key: "termNo", label: "Term no", what: "The number of the current term: 1 until the first renewal.", sortValue: function (p) { return p.termNumber || 0; }, cell: function (p) { return String(p.termNumber || 1); } },
+        { key: "claims", label: "Total claims", what: "Claims reported against this policy, open and closed.", sortValue: function (p) { return (p.claims || []).length; }, cell: function (p) { return String((p.claims || []).length); } },
+        { key: "term", label: "Term dates", what: "Effective and expiry dates of the current term.", sortValue: function (p) { return p.effectiveDate || ""; }, cell: function (p) { return PAS.fmtDate(p.effectiveDate) + " → " + PAS.fmtDate(p.expirationDate); } },
         { key: "version", label: "Version in force", what: "The policy version in force today. Submissions and binders have none yet.", sortValue: function (p) { var v = PAS.currentVersion(p); return v ? v.versionNo : 0; }, cell: function (p) { var v = PAS.currentVersion(p); return v ? ui.erdRef(v.policyVersionId, PAS.recordsHref(p.id, "policy_version", v.termNumber)) : "—"; } },
         { key: "docs", label: "Docs", what: "Generated document versions held.", sortValue: function (p) { return (p.documents && p.documents.length) || 0; }, cell: function (p) { var n = (p.documents && p.documents.length) || 0; return ui.pill(n ? "gray" : "amber", String(n)); } },
         { key: "broker", label: "Broker", sortValue: function (p) { return p.producer || ""; }, cell: function (p) { return p.producer || "—"; } },

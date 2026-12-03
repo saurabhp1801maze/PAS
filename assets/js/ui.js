@@ -445,6 +445,13 @@
         card.addEventListener("click", function () { location.href = s.href; });
         card.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); location.href = s.href; } });
       }
+      if (s.onClick) {
+        card.className += " clickable";
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+        card.addEventListener("click", s.onClick);
+        card.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); s.onClick(); } });
+      }
       row.appendChild(card);
     });
     return row;

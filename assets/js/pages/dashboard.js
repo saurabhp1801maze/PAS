@@ -203,11 +203,23 @@
     return MONTH_NAMES[Number(iso.slice(5, 7)) - 1] + " " + Number(iso.slice(8, 10)) + ", " + iso.slice(0, 4);
   }
 
-  /* The dashboard is the one screen every role lands on. Full-access roles (Super Admin, Admin)
-     get the operational view below unchanged; any role scoped to less than the whole book (MGA,
-     Broker, or a future custom role) gets the shared scoped analytics view instead
-     (renderScopedDashboard) — same layout for every scoped role, real data per role's own book. */
-  function renderUnderwriterDashboard(page, allPolicies) {
+  /* One dashboard, one layout, for every role. A role scoped to less than the whole book (Broker,
+     MGA, Reinsurer, or a custom role) sees the same screen over its own policies only
+     (PAS.scopePolicies). What differs is only what would be wrong or meaningless for it: its own
+     dimension (one bar, always itself), Vikram & Sons' net commission, and links to screens the
+     role's navigation does not include. */
+  function renderDashboard(page, role) {
+    var spec = PAS.ROLES[role] || {};
+    var scoped = !!spec.scope && spec.scope !== "all";
+    var ownDim = { producer: "producer", mga: "mga", carrier: "carrier" }[spec.scope] || null;
+    var allPolicies = scoped ? PAS.scopePolicies(PAS.getPolicies(), role) : PAS.getPolicies();
+    function notOwn(d) { return d.key !== ownDim; }
+    function canSee(href) {
+      var visible = spec.visibleNav;
+      if (!visible || visible === "*") return true;
+      return PAS.NAV.some(function (g) { return g.items.some(function (it) { return it[3] === href.split("?")[0] && visible.indexOf(it[0]) !== -1; }); });
+    }
+    function allowedLinks(items) { return items.map(function (s) { return s.href && !canSee(s.href) ? Object.assign({}, s, { href: null }) : s; }); }
     var period = "all"; /* default: whole book, so the dashboard opens on the full lifetime view */
     /* How many periods back from today the selected month/quarter/year is — 0 = current,
        -1 = last, -2 = two back, etc. Navigated with the ◀/▶ arrows next to the toggle; reset to
@@ -289,8 +301,9 @@
       buildAll();
     });
     page.appendChild(ui.pageHeader({
-      icon: "layout-dashboard", tone: "indigo", title: "Portfolio Dashboard",
-      sub: "Portfolio performance and operational workload by line of business, state, broker, MGA and reinsurer",
+      icon: "layout-dashboard", tone: "indigo", title: scoped ? spec.label + " Dashboard" : "Portfolio Dashboard",
+      sub: !scoped ? "Portfolio performance and operational workload by line of business, state, broker, MGA and reinsurer"
+        : (spec.scope === "producer" ? "Business placed by " : spec.scope === "carrier" ? "Business written on the paper of " : "Business placed through ") + PAS.getActingIdentity(),
       right: resetFiltersBtn,
     }));
 
@@ -314,17 +327,17 @@
     var brokerGroup = ui.h("div", {});
     brokerGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "Broker"));
     var brokerMS = brokerGroup.appendChild(ui.multiSelect({ options: brokerOptions, selected: brokerFilter, allLabel: "All brokers", onChange: function (sel) { brokerFilter = sel; buildAll(); } }));
-    filterBlock.appendChild(brokerGroup);
+    if (ownDim !== "producer") filterBlock.appendChild(brokerGroup);
 
     var mgaGroup = ui.h("div", {});
     mgaGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "MGA"));
     var mgaMS = mgaGroup.appendChild(ui.multiSelect({ options: mgaOptions, selected: mgaFilter, allLabel: "All MGAs", onChange: function (sel) { mgaFilter = sel; buildAll(); } }));
-    filterBlock.appendChild(mgaGroup);
+    if (ownDim !== "mga") filterBlock.appendChild(mgaGroup);
 
     var carrierGroup = ui.h("div", {});
     carrierGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "Reinsurer"));
     var carrierMS = carrierGroup.appendChild(ui.multiSelect({ options: carrierOptions, selected: carrierFilter, allLabel: "All reinsurers", onChange: function (sel) { carrierFilter = sel; buildAll(); } }));
-    filterBlock.appendChild(carrierGroup);
+    if (ownDim !== "carrier") filterBlock.appendChild(carrierGroup);
 
     var toggleRow = ui.h("div", { class: "period-toggle-row" });
     toggleRow.appendChild(ui.h("span", { class: "period-toggle-label" }, "Reporting period"));
@@ -366,6 +379,23 @@
     toInput.addEventListener("change", function () { if (toInput.value) customTo = toInput.value; buildAll(); });
     page.appendChild(updateStatus);
 
+    /* Claims and reserves are a tab of their own, not a table on the overview. The filters and
+       period above apply to both tabs. */
+    var tab = new URLSearchParams(location.search).get("tab") === "claims" ? "claims" : "overview";
+    var overviewPane = ui.h("div", {});
+    var claimsPane = ui.h("div", {});
+    var tabRow = ui.tabs({ items: [{ key: "overview", label: "Overview" }, { key: "claims", label: "Claims and reserves" }], active: tab, onChange: function (key) { showTab(key); } });
+    function showTab(key) {
+      tab = key;
+      tabRow.setActive(key);
+      overviewPane.style.display = key === "overview" ? "" : "none";
+      claimsPane.style.display = key === "claims" ? "" : "none";
+    }
+    page.appendChild(tabRow);
+    page.appendChild(overviewPane);
+    page.appendChild(claimsPane);
+    showTab(tab);
+
     /* ================= financial performance =================
        This sits above the operational counts deliberately. Someone running this business opens
        the dashboard to find out whether it is making money; "how many endorsements are pending"
@@ -373,9 +403,9 @@
        PAS.bookFinancials, so the KPI row, the waterfall and the segment table are structurally
        incapable of quoting different numbers for the same thing. */
     var finKpiContainer = ui.h("div", {});
-    page.appendChild(finKpiContainer);
+    overviewPane.appendChild(finKpiContainer);
     var finVerdictWrap = ui.h("div", {});
-    page.appendChild(finVerdictWrap);
+    overviewPane.appendChild(finVerdictWrap);
 
     /* The panel that answers "which is loss, where profit, and how many claims is that actually
        resting on" in one place. This used to be two separate panels — this table (premium/ratios)
@@ -394,6 +424,7 @@
       { key: "producer", label: "Broker" },
       { key: "mga", label: "MGA" },
     ];
+    SEGMENT_DIMS = SEGMENT_DIMS.filter(notOwn);
     var segmentDim = "product";
     /* Which metric ranks the rows — a separate question from which dimension groups them (the
        chips above). Every option here mirrors a real column in the table below, so "sorted by
@@ -414,7 +445,7 @@
     ];
     var segmentSortBasis = SEGMENT_SORT_BASES[0].key;
     var segmentSortSelect = ui.h("select", { class: "register-select", "aria-label": "Sort performance by", style: { maxWidth: "185px" } });
-    SEGMENT_SORT_BASES.forEach(function (s) { segmentSortSelect.appendChild(ui.h("option", { value: s.key }, s.label)); });
+    SEGMENT_SORT_BASES.filter(function (s) { return !scoped || s.key !== "netCommission"; }).forEach(function (s) { segmentSortSelect.appendChild(ui.h("option", { value: s.key }, s.label)); });
     segmentSortSelect.value = segmentSortBasis;
     segmentSortSelect.addEventListener("change", function () { segmentSortBasis = segmentSortSelect.value; buildFinancials(); });
     var segmentRight = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } });
@@ -433,15 +464,15 @@
       right: segmentRight,
     }, []);
     var segmentBody = segmentPanel.querySelector(".panel-body");
-    page.appendChild(segmentPanel);
+    overviewPane.appendChild(segmentPanel);
 
-    page.appendChild(ui.h("div", { class: "kpi-section-head", style: { marginTop: "26px" } }, [
+    overviewPane.appendChild(ui.h("div", { class: "kpi-section-head", style: { marginTop: "26px" } }, [
       ui.h("span", { class: "kpi-section-label" }, "Operations"),
       ui.h("span", { class: "kpi-section-sub" }, "Current queues and completed activity for the selected reporting period"),
     ]));
 
     var kpiContainer = ui.h("div", {});
-    page.appendChild(kpiContainer);
+    overviewPane.appendChild(kpiContainer);
 
     /* Portfolio concentration comes before the historical trend charts in the operations
        workflow. Open work queues used to sit right next to it in a two-col-grid — it now moves to
@@ -450,7 +481,7 @@
        matches the two-col-grid immediately below it (chartGrid) — a lone .panel carries no margin
        of its own, so without this it sat flush against the next panel with no gap at all. */
     var topPanelSlot = ui.h("div", { style: { marginBottom: "14px" } });
-    page.appendChild(topPanelSlot);
+    overviewPane.appendChild(topPanelSlot);
 
     var chartGrid = ui.h("div", { class: "two-col-grid" });
     var chartPanel = ui.panel({ title: "Renewal, cancellation & reinstatement activity", collapsible: true }, []);
@@ -459,7 +490,7 @@
     var issuancePanel = ui.panel({ title: "New policies issued", collapsible: true }, []);
     var issuanceBody = issuancePanel.querySelector(".panel-body");
     chartGrid.appendChild(issuancePanel);
-    page.appendChild(chartGrid);
+    overviewPane.appendChild(chartGrid);
 
     function renderToggle() {
       toggle.innerHTML = "";
@@ -517,23 +548,23 @@
         label: "Current position and workload",
         sub: "As of " + displayDate(PAS.todayISO()),
         rowClass: "operations-kpi-row",
-      }, [
+      }, allowedLinks([
         { label: "Total policies", value: policies.length, href: "registry.html", tip: "Current total records in this filtered portfolio." },
         { label: "Active policies", value: active.length, tone: "green", href: "registry.html?status=Active", tip: "Policies in force as of " + displayDate(PAS.todayISO()) + "." },
         { label: expiringSoonWindow ? "Policies expiring in 30 days" : "Policies expiring in period", value: expiring, tone: expiring > 0 ? "amber" : "gray", href: "renewal.html", tip: expiringSoonWindow ? "Active policies whose term ends within the next 30 days." : ("Active policies whose term ends " + periodNote + ".") },
         { label: "Pending endorsement requests", value: endorsementPending, tone: endorsementPending > 0 ? "amber" : "gray", href: "endorsement.html" },
         { label: "Pending approvals", value: pending.length, tone: "red", href: "approvals.html", tip: "Transactions awaiting approval now; underwriting referrals are handled separately." },
         { label: "Bound, awaiting automatic issuance", value: bound.length, tone: bound.length > 0 ? "amber" : "gray", href: "issue.html", tip: "Bound policies waiting for automatic issuance after all blockers are cleared." },
-      ]));
+      ])));
       kpiContainer.appendChild(ui.kpiSection({
         label: "Completed in selected period",
         sub: periodNote.replace(/^in /, ""),
         rowClass: "operations-kpi-row",
-      }, [
+      }, allowedLinks([
         { label: "Renewals completed", value: renewed, tone: "blue", href: "renewal.html" },
         { label: "Reinstatements completed", value: reinstated, tone: reinstated > 0 ? "green" : "gray", href: "reinstatement.html" },
         { label: "Cancellations completed", value: cancelled, tone: cancelled > 0 ? "red" : "gray", href: "cancellation.html" },
-      ]));
+      ])));
     }
 
     /* Shared period-bucketing: both the left chart and the right graph read the same trailing
@@ -645,7 +676,7 @@
       ui.h("span", { class: "kpi-section-label" }, "Current portfolio snapshot"),
       ui.h("span", { class: "kpi-section-sub" }, "As of " + displayDate(PAS.todayISO()) + " — portfolio filters apply; reporting period does not"),
     ]);
-    page.appendChild(snapshotHead);
+    overviewPane.appendChild(snapshotHead);
     var twoCol = ui.h("div", { class: "two-col-grid" });
     var prodPanel = ui.panel({ title: "In-force premium by line of business", collapsible: true }, []);
     var prodBody = prodPanel.querySelector(".panel-body");
@@ -653,7 +684,7 @@
     var compPanel = ui.panel({ title: "Policies by lifecycle status", collapsible: true }, []);
     var compBody = compPanel.querySelector(".panel-body");
     twoCol.appendChild(compPanel);
-    page.appendChild(twoCol);
+    overviewPane.appendChild(twoCol);
 
     /* Claims & loss ratio: the panel this dashboard didn't have before (MOM 2026-08-26) — real
        claim records (PAS.CLAIMS_BY_ID), not an asserted number, broken out by product and state so
@@ -664,7 +695,9 @@
       ui.h("span", { class: "kpi-section-label" }, "Lifetime claims performance"),
       ui.h("span", { class: "kpi-section-sub" }, "All on-risk history — internal review threshold: 85%; reporting period does not apply"),
     ]);
-    page.appendChild(claimsHead);
+    var claimsKpiContainer = ui.h("div", {});
+    claimsPane.appendChild(claimsKpiContainer);
+    claimsPane.appendChild(claimsHead);
     var claimsGrid = ui.h("div", { class: "two-col-grid" });
     var lossByProductPanel = ui.panel({
       title: "Lifetime loss ratio by line of business",
@@ -682,10 +715,14 @@
     }, []);
     var lossByStateBody = lossByStatePanel.querySelector(".panel-body");
     claimsGrid.appendChild(lossByStatePanel);
-    page.appendChild(claimsGrid);
+    claimsPane.appendChild(claimsGrid);
 
     var claimsCalloutWrap = ui.h("div", {});
-    page.appendChild(claimsCalloutWrap);
+    claimsPane.appendChild(claimsCalloutWrap);
+    var claimsTablePanel = ui.panel({ title: "Claim details", what: "Every claim on this filtered book, with its incurred amount and open reserve." }, []);
+    var claimsTableBody = claimsTablePanel.querySelector(".panel-body");
+    claimsPane.appendChild(claimsTablePanel);
+    var claimsPageSize = 10, claimsPageIndex = 0;
 
     /* Open work queues moves to the very last section of the page — reserved here, before the
        panel itself exists (it's built further down, alongside Portfolio concentration), so its
@@ -720,6 +757,7 @@
       { key: "avgPremium", label: "Average premium", sortValue: function (r) { return r.avgPremium; } },
       { key: "claims", label: "Claims", sortValue: function (r) { return r.claimCount; } },
     ];
+    TOP_DIMS = TOP_DIMS.filter(notOwn);
     var topDim = TOP_DIMS[0].key;
     var topSortBasis = TOP_SORT_BASES[0].key;
     var topSelect = ui.h("select", { class: "register-select", "aria-label": "Group portfolio concentration by" });
@@ -981,6 +1019,8 @@
       }
     }
 
+    /* Net commission is Vikram & Sons' own figure: it is not shown to a scoped role. */
+    function forRole(list) { return scoped ? list.filter(function (x) { return x.key !== "netCommission" && x.label !== "Net commission"; }) : list; }
     function lossToneFor(ratio) { return ratio >= 0.85 ? "red" : ratio >= 0.6 ? "amber" : "green"; }
     /* 100% is the break-even line for a combined ratio, so it is the only threshold that carries
        real meaning here — 97% and 103% are a different business, 60% and 80% are not. */
@@ -1055,7 +1095,7 @@
         : (inProgress ? "Compared with the same point in the previous " + period + "." : "Compared with the previous " + period + ".");
 
       finKpiContainer.innerHTML = "";
-      finKpiContainer.appendChild(ui.kpiRow([
+      finKpiContainer.appendChild(ui.kpiRow(forRole([
         {
           label: period === "all" ? "Annual premium" : "Premium written", value: PAS.moneyShort(f.writtenPremium), tone: "gray",
           delta: valueDelta(f.writtenPremium, previousF && previousF.writtenPremium), deltaTone: "gray", deltaTitle: comparisonTitle,
@@ -1080,12 +1120,12 @@
           tip: "Vikram & Sons paid commission (MGA + Broker) - Vikram & Sons received commission (Reinsurers).",
         },
         {
-          label: "Incurred claims", value: PAS.moneyShort(f.paid), tone: "red",
+          label: "Incurred claims", value: PAS.moneyShort(f.paid), tone: "red", onClick: function () { showTab("claims"); },
           delta: valueDelta(f.paid, previousF && previousF.paid), deltaTone: !previousF ? null : !deltasReliable ? "gray" : (f.paid <= previousF.paid ? "green" : "red"), deltaTitle: comparisonTitle,
           tip: "Claims actually paid out so far, across " + f.claimCount + " claims — reserved amounts for open claims are shown separately, in Reserved claims.",
         },
         {
-          label: "Reserved", value: PAS.moneyShort(f.reserved), tone: "amber",
+          label: "Reserved", value: PAS.moneyShort(f.reserved), tone: "amber", onClick: function () { showTab("claims"); },
           delta: valueDelta(f.reserved, previousF && previousF.reserved), deltaTone: !previousF ? null : !deltasReliable ? "gray" : (f.reserved <= previousF.reserved ? "green" : "red"), deltaTitle: comparisonTitle,
           tip: "Set aside for " + f.openClaimCount + " open claim" + (f.openClaimCount === 1 ? "" : "s") + " not yet paid out. Reserved + Incurred (paid) = total incurred claims, the figure Loss ratio is actually computed from.",
         },
@@ -1099,7 +1139,7 @@
           delta: pointDelta(f.combinedRatio, previousF && previousF.combinedRatio), deltaTone: !previousF ? null : !deltasReliable ? "gray" : (f.combinedRatio <= previousF.combinedRatio ? "green" : "red"), deltaTitle: comparisonTitle,
           tip: "Loss ratio plus expense ratio. Below 100% = carrier profit.",
         },
-      ]));
+      ])));
 
       /* A plain-language verdict, because a business owner should not have to remember which
          side of 100% is the good side. */
@@ -1168,7 +1208,7 @@
           }
         },
         pageSize: 10,
-        columns: [
+        columns: forRole([
           { key: "segment", label: dimLabel, locked: true, sortValue: function (s) { return String(s.k).toLowerCase(); }, cell: function (s) { return linkCell(s.k, drilldownHref(segmentDim, s.k)); } },
           { key: "policies", label: "Policies", what: "Policies that carried coverage risk in this segment.", sortValue: function (s) { return s.n; }, cell: function (s) { return String(s.n); } },
           { key: "earnedPremium", label: "Earned premium", what: "The exposure base every ratio in this row divides by.", sortValue: function (s) { return s.f.earnedPremium; }, cell: function (s) { return PAS.moneyShort(s.f.earnedPremium); } },
@@ -1178,7 +1218,7 @@
           { key: "expenseRatio", label: "Acquisition expense ratio", what: "Commission paid by the carrier divided by earned premium.", sortValue: function (s) { return s.f.expenseRatio; }, cell: function (s) { return pct(s.f.expenseRatio); } },
           { key: "combinedRatio", label: "Indicative combined ratio", what: "Loss ratio plus acquisition expense ratio.", rule: "Below 100% indicates a carrier underwriting profit before other operating costs.", sortValue: function (s) { return s.f.combinedRatio; }, cell: function (s) { return ui.pill(combinedToneFor(s.f.combinedRatio), pct(s.f.combinedRatio)); } },
           { key: "netCommission", label: "Net commission", what: "Vikram & Sons paid commission (MGA + Broker) - Vikram & Sons received commission (Reinsurers).", sortValue: function (s) { return s.f.netCommission; }, cell: function (s) { return PAS.moneyShort(s.f.netCommission); } },
-        ],
+        ]),
         rows: segments,
         wrapCells: true,
       });
@@ -1233,6 +1273,45 @@
         });
       }
 
+      var fin = PAS.bookFinancials(onRisk);
+      claimsKpiContainer.innerHTML = "";
+      claimsKpiContainer.appendChild(ui.kpiRow([
+        { label: "Claims", value: fin.claimCount, tip: "Claims reported against on-risk policies in this filter." },
+        { label: "Open claims", value: fin.openClaimCount, tone: "amber", tip: "Claims still carrying a reserve." },
+        { label: "Incurred claims", value: PAS.moneyShort(fin.incurred), tone: "red", tip: "Paid plus reserved." },
+        { label: "Claims paid", value: PAS.moneyShort(fin.paid), tip: "Paid out so far." },
+        { label: "Open reserves", value: PAS.moneyShort(fin.reserved), tone: "amber", tip: "Set aside for open claims." },
+        { label: "Loss ratio", value: Math.round(fin.lossRatio * 1000) / 10 + "%", tone: lossToneFor(fin.lossRatio), tip: "Incurred claims divided by earned premium." },
+      ]));
+      var claims = PAS.allClaims(onRisk);
+      claimsPageIndex = 0;
+      (function buildClaimsTable() {
+        claimsTableBody.innerHTML = "";
+        var total = claims.length;
+        if (!total) { claimsTableBody.appendChild(ui.h("div", { class: "faint-note" }, "No claims on file in this filter.")); return; }
+        var totalPages = Math.ceil(total / claimsPageSize);
+        var start = claimsPageIndex * claimsPageSize;
+        claimsTableBody.appendChild(ui.dataTable({
+          columns: ["Policy", "Claim type", "State", { label: "Status", what: "Open claims still carry a reserve; closed claims are fully paid." }, { label: "Incurred amount", what: "Paid plus reserved." }, { label: "Reserve", what: "Estimated amount held for an open claim." }],
+          rows: claims.slice(start, start + claimsPageSize).map(function (x) {
+            return [linkCell(x.p.id, "policy-detail.html?policy=" + encodeURIComponent(x.p.id)), x.c.type, x.p.state, ui.pill(x.c.status === "Open" ? "amber" : "green", x.c.status), PAS.money(x.c.incurred), x.c.reserved ? PAS.money(x.c.reserved) : "—"];
+          }),
+          wrapCells: true,
+        }));
+        var pager = ui.h("div", { class: "table-pager" });
+        pager.appendChild(ui.h("span", { class: "table-pager-meta" }, "Showing " + (start + 1) + "–" + Math.min(total, start + claimsPageSize) + " of " + total));
+        var nav = ui.h("div", { class: "table-pager-nav" });
+        var prev = ui.h("button", { class: "btn small", type: "button", disabled: claimsPageIndex <= 0 }, "← Prev");
+        prev.addEventListener("click", function () { if (claimsPageIndex > 0) { claimsPageIndex--; buildClaimsTable(); } });
+        var next = ui.h("button", { class: "btn small", type: "button", disabled: claimsPageIndex >= totalPages - 1 }, "Next →");
+        next.addEventListener("click", function () { if (claimsPageIndex < totalPages - 1) { claimsPageIndex++; buildClaimsTable(); } });
+        nav.appendChild(prev);
+        nav.appendChild(ui.h("span", { class: "table-pager-page" }, "Page " + (claimsPageIndex + 1) + " of " + totalPages));
+        nav.appendChild(next);
+        pager.appendChild(nav);
+        claimsTableBody.appendChild(pager);
+      })();
+
       claimsCalloutWrap.innerHTML = "";
       var lossSegments = byProduct.filter(function (x) { return x.ratio >= 0.85 && x.incurred > 0; });
       if (lossSegments.length > 0) {
@@ -1262,7 +1341,7 @@
       topSortSelect.value = sortSpec.key;
 
       topLinkWrap.innerHTML = "";
-      if (spec.href) topLinkWrap.appendChild(openLink(spec.href, "View directory"));
+      if (spec.href && canSee(spec.href)) topLinkWrap.appendChild(openLink(spec.href, "View directory"));
 
       /* Same period window financials run over on-risk business elsewhere on this page (see
          buildFinancials' financialsFor) — claim count here uses that identical window, not just
@@ -1322,375 +1401,9 @@
     buildAll();
   }
 
-  /* The shared "own book" analytics view for every scoped, mostly-read-only role — MGA and Broker
-     today, and any future read-only/request-only custom role an admin creates (written generically
-     off `role`/`PAS.ROLES[role]`, never a hardcoded role name). Same layout for both so switching
-     between them reads as "the same dashboard, different data," not two unrelated screens — only
-     the second breakdown panel's dimension and the header copy adapt to what's actually meaningful
-     for that role's scope. Claims and Reserves are real (PAS.CLAIMS_BY_ID / PAS.lossRatio /
-     PAS.reservesTotal in store.js) — six seeded claims across the active book, including one
-     deliberately consistent with the "adverse loss ratio... 140%" narrative already on Bharat
-     Steel Works' cancellation record, so the two screens agree instead of one silently
-     contradicting the other. */
-  function renderScopedDashboard(page, allPolicies, role) {
-    var spec = PAS.ROLES[role];
-    /* Genuinely scoped to this role's own book (PAS.scopePolicies) — a real filter, not the same
-       book with a different label. */
-    var identity = PAS.getActingIdentity();
-    var policies = PAS.scopePolicies(allPolicies, role);
-    var active = policies.filter(function (p) { return p.status === "Active"; });
-    var inForcePremium = sum(active, function (p) { return p.premium; });
-    var scopeSubtitle = spec.scope === "producer"
-      ? "Business placed by " + identity
-      : spec.scope === "carrier"
-        ? "Business written on " + identity + " paper"
-        : "Business placed through " + identity;
-
-    page.appendChild(ui.pageHeader({
-      icon: spec.icon, tone: spec.tone, title: spec.label + " Dashboard",
-      sub: scopeSubtitle + " — premium, loss activity and reserves",
-    }));
-
-    /* Loss ratio and combined ratio go in the headline row for scoped roles too. Those two mean
-       the same thing no matter who is reading them, so unlike the MGA's commission-revenue panel
-       (which would be wrong for a Broker, whose revenue is its own share, and for a Carrier,
-       to whom commission is a cost rather than income) they can be shown to every role as-is.
-       Computed from the same PAS.bookFinancials over the same on-risk population as the full
-       operational dashboard — a scoped role sees a narrower book, never a different formula. */
-    var scopedFin = PAS.bookFinancials(PAS.onRiskPolicies(policies));
-    function pctOf(x) { return (Math.round(x * 1000) / 10) + "%"; }
-    function lossToneForScoped(r) { return r >= 0.85 ? "red" : r >= 0.6 ? "amber" : "green"; }
-    page.appendChild(ui.kpiSection({ label: "Current portfolio", sub: "As of " + displayDate(PAS.todayISO()), rowClass: "scoped-kpi-row" }, [
-      { label: "In-force premium", value: PAS.moneyShort(inForcePremium), tone: "green", tip: "Annual premium across active policies as of " + displayDate(PAS.todayISO()) + "." },
-      { label: "Active policies", value: active.length },
-      { label: "Lines of business", value: Array.from(new Set(policies.map(function (p) { return p.product; }))).length },
-      { label: "States", value: Array.from(new Set(policies.map(function (p) { return p.state; }))).length },
-    ]));
-    page.appendChild(ui.kpiSection({ label: "Lifetime loss performance", sub: "Policies that carried coverage risk", rowClass: "scoped-kpi-row" }, [
-      {
-        label: "Earned premium", value: PAS.moneyShort(scopedFin.earnedPremium), tone: "blue",
-        tip: "Premium recognized for coverage already provided, including relevant cancelled and expired policies.",
-        why: "The exposure base used by both ratios in this section.",
-      },
-      {
-        label: "Loss ratio", value: pctOf(scopedFin.lossRatio), tone: lossToneForScoped(scopedFin.lossRatio),
-        tip: PAS.money(scopedFin.incurred) + " incurred ÷ " + PAS.money(scopedFin.earnedPremium) + " earned, across " + scopedFin.claimCount + " claims.",
-        why: "$" + (scopedFin.lossRatio * 100).toFixed(2) + " of incurred claims per $100 of earned premium. Expenses are excluded.",
-      },
-      {
-        label: "Indicative combined ratio", value: pctOf(scopedFin.combinedRatio), tone: scopedFin.combinedRatio >= 1 ? "red" : scopedFin.combinedRatio >= 0.95 ? "amber" : "green",
-        tip: pctOf(scopedFin.lossRatio) + " loss ratio plus " + pctOf(scopedFin.expenseRatio) + " acquisition expense ratio.",
-        why: "Below 100% indicates a carrier underwriting profit before other operating costs, which are excluded.",
-      },
-    ]));
-
-    /* Filters: state, LOB, the counterpart distribution entity, and carrier, all multi-select
-       (empty selection = "All"), plus a period toggle (Monthly/Quarterly/Yearly/custom range) —
-       applied to every chart below, not just decoration: `refresh()` rebuilds every panel body
-       against the filtered/period-scoped set. */
-    var filterBlock = ui.h("div", { class: "filter-block" });
-    page.appendChild(filterBlock);
-
-    /* The second breakdown panel is whichever distribution-chain dimension this role's own scope
-       ISN'T — a Broker (scoped by producer, i.e. themselves) sees premium by MGA facility instead
-       of premium by broker, which would otherwise be one bar, always themselves. A Carrier sees
-       both layers underneath it (MGA and, per the MOM 2026-08-26 feedback, Broker too) since both
-       are "relevant entities" from a carrier's own view — everyone else sees the traditional
-       broker breakdown. */
-    var isCarrierScope = spec.scope === "carrier";
-    var secondDim = spec.scope === "producer" ? "mga" : isCarrierScope ? "mga" : "producer";
-    var secondLabel = spec.scope === "producer" || isCarrierScope ? "MGA" : "Broker";
-    var secondTitle = spec.scope === "producer" || isCarrierScope ? "Premium by MGA" : "Premium by broker";
-    var secondWhat = spec.scope === "producer" || isCarrierScope ? "In-force premium per MGA facility this book is placed through." : "In-force premium per placing broker, Direct included.";
-    var secondWhy = spec.scope === "producer" || isCarrierScope ? "Shows which wholesale facilities this book actually depends on." : "Shows which distribution channel the book actually depends on.";
-    var thirdDim = "producer", thirdLabel = "Broker", thirdTitle = "Premium by broker",
-      thirdWhat = "In-force premium per placing broker, Direct included.",
-      thirdWhy = "Shows which distribution channel ultimately sources this carrier's book.";
-
-    /* stateGrid/lobGrid/issuancePanel are built now (their bodies are wired into renderCharts
-       below) but not appended to `page` yet — they're added further down, after the period
-       toggle, so the toggle reads at the top of the page (same position it has on the
-       Super Admin/Admin dashboard) rather than buried beneath the panels it doesn't even
-       control. */
-    var stateGrid = ui.h("div", { class: isCarrierScope ? "three-col-grid" : "two-col-grid" });
-    var stateTopOnly = spec.scope === "producer";
-    var statePanel = ui.panel({ title: stateTopOnly ? "In-force premium by state (top 5)" : "In-force premium by state" }, []);
-    var stateBody = statePanel.querySelector(".panel-body");
-    stateGrid.appendChild(statePanel);
-    var brokerPanel = ui.panel({ title: secondLabel === "MGA" ? "In-force premium by MGA" : "In-force premium by broker" }, []);
-    var brokerBody = brokerPanel.querySelector(".panel-body");
-    stateGrid.appendChild(brokerPanel);
-    var thirdPanel = null, thirdBody = null;
-    if (isCarrierScope) {
-      thirdPanel = ui.panel({ title: "In-force premium by broker" }, []);
-      thirdBody = thirdPanel.querySelector(".panel-body");
-      stateGrid.appendChild(thirdPanel);
-    }
-
-    var lobGrid = ui.h("div", { class: "two-col-grid" });
-    var lobPanel = ui.panel({ title: "In-force premium by line of business" }, []);
-    var lobBody = lobPanel.querySelector(".panel-body");
-    lobGrid.appendChild(lobPanel);
-    var claimsPanel = ui.panel({ title: "Claims and reserves", what: "Claims, incurred amounts and open reserves for this filtered book.", why: "Shows loss performance and the exposure still held for open claims." }, []);
-    var claimsBody = claimsPanel.querySelector(".panel-body");
-    lobGrid.appendChild(claimsPanel);
-    var claimsPageSize = 10, claimsPageIndex = 0;
-
-    /* This dashboard has no second chart to pair it with in a two-col-grid the way the other
-       panels are — left full width, the line graph (drawn to a fixed 640x172 design) reads as
-       stretched thin across the whole page. Capped to the same ~640px a two-col-grid's own
-       column would give it, so it renders at the size it was actually designed for. */
-    var issuancePanel = ui.panel({ title: "New policies issued" }, []);
-    issuancePanel.style.maxWidth = "660px";
-    var issuanceBody = issuancePanel.querySelector(".panel-body");
-
-    var filterState = [], filterProduct = [], filterSecondDim = [], filterCarrier = [], filterThirdDim = [];
-    function matchesMulti(selected, value) { return selected.length === 0 || selected.indexOf(value) !== -1; }
-
-    /* Period toggle — same Monthly/Quarterly/Yearly + custom-range mechanism as the full
-       operational dashboard, reusing its module-level helpers, but scoped down to the one place
-       it's meaningful here: how many trailing periods the "New business issued" trend covers. The
-       other panels (state/second-dim/LOB, claims) stay as-of-today snapshots, same reasoning as
-       Total/Active policies on the operational dashboard's own KPI row. */
-    var period = "month";
-    var periodOffset = 0;
-    var customFrom = PAS.addDays(PAS.todayISO(), -30);
-    var customTo = PAS.todayISO();
-
-    function renderCharts() {
-      var scoped = policies.filter(function (p) {
-        return matchesMulti(filterState, p.state) && matchesMulti(filterProduct, p.product)
-          && matchesMulti(filterSecondDim, p[secondDim]) && matchesMulti(filterCarrier, p.carrier)
-          && matchesMulti(filterThirdDim, p[thirdDim]);
-      });
-      var scopedActive = scoped.filter(function (p) { return p.status === "Active"; });
-
-      /* Written business, not the whole filtered scope: a policy counts here — premium AND count
-         — only once it's Active, matching the "In-force premium" convention this whole dashboard
-         already uses. A submission still in underwriting hasn't earned anyone commission yet. */
-      function byField(field) {
-        var keys = Array.from(new Set(scopedActive.map(function (p) { return p[field]; })));
-        return keys.map(function (k) {
-          var forKey = scopedActive.filter(function (p) { return p[field] === k; });
-          return { k: k, v: sum(forKey, function (p) { return p.premium; }), n: forKey.length };
-        }).sort(function (a, b) { return b.v - a.v; });
-      }
-      /* `dim` is whichever real policy field these rows were grouped by (state/product/producer/
-         mga) — drilldownHref already knows where each one goes: the Register for the two it can
-         filter on (state, product), that partner's own directory page for the two it can't
-         (producer/Broker, mga/MGA). Every breakdown on this scoped dashboard names a real
-         dimension, so every one of them gets a real link now, not just the LOB panel. */
-      function fillPanel(body, rows, dim) {
-        body.innerHTML = "";
-        var max = Math.max.apply(null, rows.map(function (r) { return r.v; }).concat([1]));
-        if (rows.length === 0 || max === 1 && rows.every(function (r) { return r.v === 0; })) { body.appendChild(ui.h("div", { class: "faint-note" }, "No in-force premium in this filter.")); return; }
-        rows.forEach(function (r) {
-          body.appendChild(ui.hbar({
-            label: r.k, value: r.v, max: max, note: PAS.moneyShort(r.v) + " · " + r.n + " policies", tone: r.v === max ? "indigo" : "blue",
-            onClick: function () { location.href = drilldownHref(dim, r.k); },
-          }));
-        });
-      }
-      fillPanel(stateBody, stateTopOnly ? byField("state").slice(0, 5) : byField("state"), "state");
-      fillPanel(brokerBody, byField(secondDim), secondDim);
-      if (isCarrierScope) fillPanel(thirdBody, byField(thirdDim), thirdDim);
-      fillPanel(lobBody, byField("product"), "product");
-
-      var issuanceKeys = period === "month" ? trailingMonths(6, periodOffset) : period === "quarter" ? trailingQuarters(6, periodOffset)
-        : period === "year" ? trailingYears(4, periodOffset) : ["custom"];
-      var issuanceMatches = period === "month" ? inMonth : period === "quarter" ? inQuarter
-        : period === "year" ? inYear : function (dateStr) { return !!dateStr && dateStr >= customFrom && dateStr <= customTo; };
-      var issuanceData = issuanceKeys.map(function (key) {
-        var row = { key: key };
-        ISSUANCE_SERIES.forEach(function (s) { row[s.type] = txnsOfType(scoped, s.type, "Completed").filter(function (x) { return issuanceMatches(x.h.date, key); }).length; });
-        return row;
-      });
-      function issuanceLabel(key) {
-        if (period === "month") return monthKeyLabel(key);
-        if (period === "quarter") return "Q" + key.slice(6) + " '" + key.slice(2, 4);
-        if (period === "year") return key;
-        return customFrom + " – " + customTo;
-      }
-      var issuanceNote = period === "month" ? "Trailing 6 months, completed transactions by their effective date."
-        : period === "quarter" ? "Trailing 6 quarters, completed transactions by their effective date."
-        : period === "year" ? "Trailing 4 years, completed transactions by their effective date."
-        : "From " + customFrom + " to " + customTo + ", completed transactions by their effective date.";
-      drawTrendGraph(issuanceBody, ISSUANCE_SERIES, issuanceData, issuanceLabel, issuanceNote);
-
-      /* Same on-risk, earned-premium basis as the full operational dashboard, read from the same
-         PAS.bookFinancials — so a Broker or MGA viewing their own book never sees a loss ratio
-         computed a different way from the one an admin sees for the same policies. */
-      var scopedOnRisk = PAS.onRiskPolicies(scoped);
-      var scopedClaims = PAS.allClaims(scopedOnRisk);
-      claimsPageIndex = 0;
-      buildClaimsBody();
-
-      function buildClaimsBody() {
-        claimsBody.innerHTML = "";
-        if (scopedClaims.length === 0) {
-          claimsBody.appendChild(ui.h("div", { class: "faint-note" }, "No claims on file in this filter."));
-          return;
-        }
-        var sfin = PAS.bookFinancials(scopedOnRisk);
-        var summary = ui.h("div", { class: "mt-6" });
-        summary.appendChild(ui.kv({
-          k: "Loss ratio (this filter)", v: (Math.round(sfin.lossRatio * 1000) / 10) + "%",
-          what: PAS.money(sfin.incurred) + " incurred ÷ " + PAS.money(sfin.earnedPremium) + " earned premium.",
-          why: "Earned, not written — a policy only part-way through its term has not earned its full annual premium, and dividing by written premium would understate this ratio.",
-        }));
-        summary.appendChild(ui.kv({
-          k: "Combined ratio (this filter)", v: (Math.round(sfin.combinedRatio * 1000) / 10) + "%",
-          what: (Math.round(sfin.lossRatio * 1000) / 10) + "% loss + " + (Math.round(sfin.expenseRatio * 1000) / 10) + "% acquisition commission.",
-          why: "Under 100% this book made an underwriting profit; over 100% it lost money.",
-        }));
-        summary.appendChild(ui.kv({ k: "Open claim reserves", v: PAS.money(sfin.reserved), what: sfin.openClaimCount + " open of " + sfin.claimCount + " total claims in this filter." }));
-        claimsBody.appendChild(summary);
-
-        var total = scopedClaims.length;
-        var totalPages = Math.max(1, Math.ceil(total / claimsPageSize));
-        if (claimsPageIndex >= totalPages) claimsPageIndex = totalPages - 1;
-        if (claimsPageIndex < 0) claimsPageIndex = 0;
-        var start = claimsPageIndex * claimsPageSize;
-        var pageClaims = scopedClaims.slice(start, start + claimsPageSize);
-
-        claimsBody.appendChild(ui.dataTable({
-          columns: ["Policy", "Claim type", "State", { label: "Status", what: "Open claims still carry a reserve; closed claims are fully paid." }, { label: "Incurred amount", what: "Paid plus reserved — the total cost estimate." }, { label: "Reserve", what: "Estimated amount held for an open claim." }],
-          rows: pageClaims.map(function (x) {
-            return [ui.cellId(x.p.id), x.c.type, x.p.state, ui.pill(x.c.status === "Open" ? "amber" : "green", x.c.status), PAS.money(x.c.incurred), x.c.reserved ? PAS.money(x.c.reserved) : "—"];
-          }),
-          wrapCells: true,
-        }));
-
-        var pager = ui.h("div", { class: "table-pager" });
-        var from = total === 0 ? 0 : start + 1;
-        var to = Math.min(total, start + claimsPageSize);
-        pager.appendChild(ui.h("span", { class: "table-pager-meta" }, "Showing " + from + "–" + to + " of " + total));
-        var nav = ui.h("div", { class: "table-pager-nav" });
-        var prev = ui.h("button", { class: "btn small", type: "button", disabled: claimsPageIndex <= 0 }, "← Prev");
-        prev.addEventListener("click", function () { if (claimsPageIndex > 0) { claimsPageIndex--; buildClaimsBody(); } });
-        var next = ui.h("button", { class: "btn small", type: "button", disabled: claimsPageIndex >= totalPages - 1 }, "Next →");
-        next.addEventListener("click", function () { if (claimsPageIndex < totalPages - 1) { claimsPageIndex++; buildClaimsBody(); } });
-        nav.appendChild(prev);
-        nav.appendChild(ui.h("span", { class: "table-pager-page" }, "Page " + (claimsPageIndex + 1) + " of " + totalPages));
-        nav.appendChild(next);
-        pager.appendChild(nav);
-        claimsBody.appendChild(pager);
-      }
-    }
-
-    var states = Array.from(new Set(policies.map(function (p) { return p.state; }))).sort();
-    var products = Array.from(new Set(policies.map(function (p) { return p.product; }))).sort();
-    var secondDimOptions = Array.from(new Set(policies.map(function (p) { return p[secondDim]; }).filter(Boolean))).sort();
-    var carrierOptions = Array.from(new Set(policies.map(function (p) { return p.carrier; }).filter(Boolean))).sort();
-
-    var stateGroup = ui.h("div", {});
-    stateGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "State"));
-    stateGroup.appendChild(ui.multiSelect({ options: states, selected: filterState, allLabel: "All states", onChange: function (sel) { filterState = sel; refresh(); } }));
-    filterBlock.appendChild(stateGroup);
-
-    var lobGroup = ui.h("div", {});
-    lobGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "Line of business"));
-    lobGroup.appendChild(ui.multiSelect({ options: products, selected: filterProduct, allLabel: "All lines", onChange: function (sel) { filterProduct = sel; refresh(); } }));
-    filterBlock.appendChild(lobGroup);
-
-    var secondDimGroup = ui.h("div", {});
-    secondDimGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, secondLabel));
-    secondDimGroup.appendChild(ui.multiSelect({ options: secondDimOptions, selected: filterSecondDim, allLabel: "All " + secondLabel.toLowerCase() + "s", onChange: function (sel) { filterSecondDim = sel; refresh(); } }));
-    filterBlock.appendChild(secondDimGroup);
-
-    if (isCarrierScope) {
-      var thirdDimOptions = Array.from(new Set(policies.map(function (p) { return p[thirdDim]; }).filter(Boolean))).sort();
-      var thirdDimGroup = ui.h("div", {});
-      thirdDimGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, thirdLabel));
-      thirdDimGroup.appendChild(ui.multiSelect({ options: thirdDimOptions, selected: filterThirdDim, allLabel: "All " + thirdLabel.toLowerCase() + "s", onChange: function (sel) { filterThirdDim = sel; refresh(); } }));
-      filterBlock.appendChild(thirdDimGroup);
-    }
-
-    var carrierGroup = ui.h("div", {});
-    carrierGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "Carrier"));
-    carrierGroup.appendChild(ui.multiSelect({ options: carrierOptions, selected: filterCarrier, allLabel: "All carriers", onChange: function (sel) { filterCarrier = sel; refresh(); } }));
-    filterBlock.appendChild(carrierGroup);
-
-    /* Period toggle, driving "New business issued" further down — Monthly/Quarterly/Yearly chips
-       with ◀/▶ period navigation, or a custom date range instead. Placed right under the filters
-       (same position it has on the Super Admin/Admin operational dashboard), not buried beneath
-       the panels it doesn't control. */
-    var toggleRow = ui.h("div", { class: "period-toggle-row" });
-    toggleRow.appendChild(ui.h("span", { class: "period-toggle-label" }, "New business issued"));
-    var toggleAndNav = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "10px" } });
-    var toggle = ui.h("div", { class: "period-toggle" });
-    toggleAndNav.appendChild(toggle);
-    var navWrap = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "6px" } });
-    var prevBtn = ui.h("button", { class: "btn ghost-link", title: "Previous period", "aria-label": "Previous reporting period" }, "◀");
-    var navLabel = ui.h("span", { style: { fontSize: "12.5px", fontWeight: "700", color: "var(--color-ink)", minWidth: "108px", textAlign: "center" } });
-    var nextBtn = ui.h("button", { class: "btn ghost-link", title: "Next period", "aria-label": "Next reporting period" }, "▶");
-    navWrap.appendChild(prevBtn); navWrap.appendChild(navLabel); navWrap.appendChild(nextBtn);
-    toggleAndNav.appendChild(navWrap);
-    toggleRow.appendChild(toggleAndNav);
-    prevBtn.addEventListener("click", function () { periodOffset -= 1; refresh(); });
-    nextBtn.addEventListener("click", function () { if (periodOffset < 0) { periodOffset += 1; refresh(); } });
-    page.appendChild(toggleRow);
-
-    var customBtn = ui.h("button", { class: "chip" }, "Custom");
-    toggle.appendChild(customBtn);
-    customBtn.addEventListener("click", function () { period = period === "custom" ? "month" : "custom"; periodOffset = 0; refresh(); });
-
-    var rangeRow = ui.h("div", { class: "period-toggle-row" });
-    rangeRow.appendChild(ui.h("span", { class: "period-toggle-label" }, "Date range"));
-    var rangeWrap = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } });
-    var fromInput = ui.h("input", { type: "date", class: "field-input select-fixed", value: customFrom });
-    var toInput = ui.h("input", { type: "date", class: "field-input select-fixed", value: customTo });
-    rangeWrap.appendChild(fromInput);
-    rangeWrap.appendChild(ui.h("span", { style: { color: "var(--color-muted)", fontSize: "12px" } }, "to"));
-    rangeWrap.appendChild(toInput);
-    rangeRow.appendChild(rangeWrap);
-    page.appendChild(rangeRow);
-    fromInput.addEventListener("change", function () { if (fromInput.value) customFrom = fromInput.value; refresh(); });
-    toInput.addEventListener("change", function () { if (toInput.value) customTo = toInput.value; refresh(); });
-
-    page.appendChild(stateGrid);
-    page.appendChild(lobGrid);
-    page.appendChild(issuancePanel);
-
-    function periodLabelText() {
-      if (period === "month") { var mk = trailingMonths(1, periodOffset)[0]; return MONTH_NAMES[Number(mk.slice(5, 7)) - 1] + " " + mk.slice(0, 4); }
-      if (period === "quarter") return quarterKeyOffset(periodOffset);
-      if (period === "year") return String(yearOffset(periodOffset));
-      return customFrom + " to " + customTo;
-    }
-    function renderToggle() {
-      toggle.innerHTML = "";
-      [["month", "Monthly"], ["quarter", "Quarterly"], ["year", "Yearly"]].forEach(function (opt) {
-        var btn = ui.h("button", { class: "chip" + (period === opt[0] ? " active" : "") }, opt[1]);
-        btn.addEventListener("click", function () { if (period !== opt[0]) { period = opt[0]; periodOffset = 0; refresh(); } });
-        toggle.appendChild(btn);
-      });
-      toggle.appendChild(customBtn);
-      customBtn.className = "chip" + (period === "custom" ? " active" : "");
-      navWrap.style.display = period === "custom" ? "none" : "flex";
-      rangeRow.style.display = period === "custom" ? "" : "none";
-      if (period !== "custom") {
-        navLabel.textContent = periodLabelText();
-        nextBtn.disabled = periodOffset >= 0;
-      }
-    }
-
-    function refresh() { renderToggle(); renderCharts(); }
-    refresh();
-  }
-
   function render() {
-    var role = PAS.getRole();
-    var spec = PAS.ROLES[role] || {};
-    var policies = PAS.getPolicies();
     var page = ui.h("div", {});
-    /* Any role scoped to less than the whole book (MGA, Broker, or a future custom role an admin
-       creates with the same shape) gets the shared scoped dashboard; full-access roles (Super
-       Admin, Admin) get the operational one. Branching on scope rather than a role name keeps a
-       new custom role from accidentally landing on the full-book view just because its name isn't
-       one of these two. */
-    if (spec.scope && spec.scope !== "all") renderScopedDashboard(page, policies, role);
-    else renderUnderwriterDashboard(page, policies);
+    renderDashboard(page, PAS.getRole());
 
     var root = document.getElementById("page-content");
     root.innerHTML = "";

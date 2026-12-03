@@ -686,35 +686,23 @@ console.log("\n  role-based dashboards (default = Super Admin, no role stored)")
   });
   console.log("  PASS  no role stored defaults to the Super Admin operational dashboard");
 
-  var mgaTxt = renderText("dashboard", "", "MGA");
-  ["Dashboard", "In-force premium", "Premium by state", "Premium by broker", "In-force premium by product", "New business issued", "Claims and reserves", "Loss ratio", "Vikas & Co"].forEach(function (needle) {
-    if (mgaTxt.indexOf(needle) === -1) { fails++; console.log('  FAIL  MGA dashboard missing "' + needle + '"'); }
+  /* One layout for every role: the same sections and the same two tabs, over the role's own book.
+     A role never gets a filter for its own dimension (always one value) or Vikram & Sons' net
+     commission. */
+  var SHARED = ["Overview", "Claims and reserves", "Reporting period", "Current position and workload", "Portfolio concentration", "New policies issued", "Current portfolio snapshot", "Lifetime claims performance", "Claim details", "Loss ratio", "Combined ratio"];
+  [[null, "Portfolio Dashboard", ["All brokers", "All MGAs", "All reinsurers"], []],
+   ["Broker", "Broker Dashboard", ["All MGAs", "All reinsurers", "Arora & Sons"], ["All brokers"]],
+   ["MGA", "MGA Dashboard", ["All brokers", "All reinsurers", "Vikas & Co"], ["All MGAs"]],
+   ["Carrier", "Carrier Dashboard", ["All brokers", "All MGAs", "Vikram & Sons"], ["All reinsurers"]]].forEach(function (c) {
+    var role = c[0] || "Super Admin", txt = renderText("dashboard", "", c[0]), before = fails;
+    SHARED.concat([c[1]], c[2]).forEach(function (needle) {
+      if (txt.indexOf(needle) === -1) { fails++; console.log("  FAIL  " + role + " dashboard missing \"" + needle + "\""); }
+    });
+    c[3].concat(c[0] ? ["Net commission"] : []).forEach(function (banned) {
+      if (txt.indexOf(banned) !== -1) { fails++; console.log("  FAIL  " + role + " dashboard should not show \"" + banned + "\""); }
+    });
+    if (fails === before) console.log("  PASS  " + role + " has the shared dashboard layout and tabs");
   });
-  /* Conversion rate and Requests pending are gone entirely (not present anywhere on this
-     dashboard, unlike Loss ratio/Open reserves which still legitimately appear inside the
-     Claims & reserves panel's own "this filter" breakdown). */
-  ["Conversion rate", "Requests pending"].forEach(function (banned) {
-    if (mgaTxt.indexOf(banned) !== -1) { fails++; console.log('  FAIL  MGA dashboard still shows the removed "' + banned + '" KPI'); }
-  });
-  /* Must NOT contain the operational-only panels — those belong to the Super Admin/Admin view only. */
-  ["Renewal pipeline", "Cancellation requests", "Endorsement requests"].forEach(function (banned) {
-    if (mgaTxt.indexOf(banned) !== -1) { fails++; console.log('  FAIL  MGA dashboard leaked operational panel "' + banned + '"'); }
-  });
-  console.log("  PASS  MGA dashboard: portfolio KPIs, state/broker/LOB breakdowns, honest Claims & reserves gap, no operational panels, framed around its own book (Vikas & Co)");
-
-  /* Broker now shares the exact same dashboard shape as MGA (renderScopedDashboard) — same KPI
-     row, same panel layout — with only the second breakdown panel's dimension swapped (MGA
-     facility instead of broker, since "premium by broker" on a broker's own dashboard would
-     always be one bar, themselves). */
-  var brokerTxt = renderText("dashboard", "", "Broker");
-  ["Arora & Sons", "Premium by MGA", "Premium by state", "In-force premium by product", "New business issued", "Claims and reserves", "Loss ratio"].forEach(function (needle) {
-    if (brokerTxt.indexOf(needle) === -1) { fails++; console.log('  FAIL  Broker dashboard missing "' + needle + '"'); }
-  });
-  if (brokerTxt.indexOf("Premium by broker") !== -1) { fails++; console.log('  FAIL  Broker dashboard shows "Premium by broker" — would always be a single bar (themselves), should show "Premium by MGA" instead'); }
-  ["Conversion rate", "Requests pending"].forEach(function (banned) {
-    if (brokerTxt.indexOf(banned) !== -1) { fails++; console.log('  FAIL  Broker dashboard still shows the removed "' + banned + '" KPI'); }
-  });
-  console.log("  PASS  Broker dashboard shows their own identity/book, and the same panel layout as MGA's dashboard (with the broker-specific dimension swap)");
 
   /* Real scoping, not cosmetic: verify against the actual data, not just that some table rendered. */
   var stub = { sessionStorage: null, location: {}, document: { readyState: "complete" } };
@@ -730,30 +718,23 @@ console.log("\n  role-based dashboards (default = Super Admin, no role stored)")
      separately below) — Broker's In-force premium/Active policies must match Arora & Sons' own
      real figures, not the whole book's. */
   var apexActive = allPolicies.filter(function (p) { return p.producer === "Arora & Sons" && p.status === "Active"; });
-  var apexPremium = apexActive.reduce(function (s, p) { return s + p.premium; }, 0);
   var brokerDom = renderDom("dashboard", "", "Broker");
-  var brokerKpiValues = brokerDom.querySelectorAll(".kpi-value");
-  var brokerActiveShown = Array.prototype.some.call(brokerKpiValues, function (el) { return el.textContent === String(apexActive.length); });
-  var brokerPremiumShown = Array.prototype.some.call(brokerKpiValues, function (el) { return el.textContent === PAS2.moneyShort(apexPremium); });
-  if (!brokerActiveShown || !brokerPremiumShown) { fails++; console.log("  FAIL  Broker dashboard's KPIs don't match Arora & Sons' real figures (" + apexActive.length + " active, " + PAS2.moneyShort(apexPremium) + " in-force premium)"); }
-  else console.log("  PASS  Broker dashboard's KPIs (" + apexActive.length + " active, " + PAS2.moneyShort(apexPremium) + ") match Arora & Sons' real scoped figures — not the full " + apexCount + "-of-" + allPolicies.length + " book");
+  var brokerActiveShown = Array.prototype.some.call(brokerDom.querySelectorAll(".kpi-value"), function (el) { return el.textContent === String(apexActive.length); });
+  if (!brokerActiveShown) { fails++; console.log("  FAIL  Broker dashboard's Active policies does not match Arora & Sons' real " + apexActive.length); }
+  else console.log("  PASS  Broker dashboard's Active policies (" + apexActive.length + ") is Arora & Sons' own figure, not the full " + allPolicies.length + "-record book");
 
   /* MGA is now genuinely scoped to its own book (PAS.scopePolicies, scope:"mga"), not a
      portfolio-wide view. There's only one MGA facility (Vikas & Co) in this book, so its scoped
      figure is correctly the whole book — the KPI just needs to match that real total. */
-  var activePolicies = allPolicies.filter(function (p) { return p.status === "Active"; });
-  var realInForcePremium = activePolicies.reduce(function (s, p) { return s + p.premium; }, 0);
   var cornerstonePolicies = allPolicies.filter(function (p) { return p.mga === "Vikas & Co"; });
-  var cornerstonePremium = cornerstonePolicies.filter(function (p) { return p.status === "Active"; }).reduce(function (s, p) { return s + p.premium; }, 0);
   /* A policy written direct with the carrier has no MGA (mga null); every other one is Vikas & Co's. */
   var withMga = allPolicies.filter(function (p) { return p.mga; });
   if (cornerstonePolicies.length !== withMga.length) { fails++; console.log("  FAIL  Vikas & Co should be the MGA on every policy that has one (only one facility exists) but shows " + cornerstonePolicies.length + " of " + withMga.length); }
   else console.log("  PASS  Vikas & Co is the MGA on all " + cornerstonePolicies.length + " policies that have an MGA (" + (allPolicies.length - withMga.length) + " written direct with the carrier)");
-  var mgaDom = renderDom("dashboard", "", "MGA");
-  var mgaKpiValues = mgaDom.querySelectorAll(".kpi-value");
-  var mgaPremiumShown = Array.prototype.some.call(mgaKpiValues, function (el) { return el.textContent === PAS2.moneyShort(cornerstonePremium); });
-  if (!mgaPremiumShown) { fails++; console.log("  FAIL  MGA dashboard's In-force premium KPI does not match " + PAS2.moneyShort(cornerstonePremium) + ", the real figure scoped to Vikas & Co's own book"); }
-  else console.log("  PASS  MGA dashboard's In-force premium (" + PAS2.moneyShort(cornerstonePremium) + ") matches its own book's real total " + PAS2.moneyShort(realInForcePremium));
+  var mgaActive = cornerstonePolicies.filter(function (p) { return p.status === "Active"; }).length;
+  var mgaShownActive = Array.prototype.some.call(renderDom("dashboard", "", "MGA").querySelectorAll(".kpi-value"), function (el) { return el.textContent === String(mgaActive); });
+  if (!mgaShownActive) { fails++; console.log("  FAIL  MGA dashboard's Active policies does not match its own book's " + mgaActive); }
+  else console.log("  PASS  MGA dashboard's Active policies (" + mgaActive + ") is its own book's figure");
 
   /* Role scoping isn't just a dashboard cosmetic — PAS.getScopedPolicies() feeds the Policy
      Register and every desk list page too, so a Broker/MGA never sees another role's business in
@@ -806,7 +787,7 @@ console.log("\n  role-based dashboards (default = Super Admin, no role stored)")
 /* Carrier role (MOM 2026-08-26, item 1): "New Business Trend should represent the carrier's
    business performance, not Vikram & Sons's overall business" — and the carrier view should surface
    both the MGA and Broker layers underneath it, not just one. */
-console.log("\n  Carrier role dashboard: genuinely scoped to its own paper, sees both MGA and Broker layers");
+console.log("\n  Carrier role dashboard: genuinely scoped to its own paper");
 (function () {
   var stub = { sessionStorage: null, location: {}, document: { readyState: "complete" } };
   stub.window = stub;
@@ -817,21 +798,13 @@ console.log("\n  Carrier role dashboard: genuinely scoped to its own paper, sees
   var PAS3 = stub.PAS;
   var allPolicies = PAS3.getPolicies();
   var meridianPolicies = allPolicies.filter(function (p) { return p.carrier === "Vikram & Sons"; });
-  var meridianPremium = meridianPolicies.filter(function (p) { return p.status === "Active"; }).reduce(function (s, p) { return s + p.premium; }, 0);
   if (meridianPolicies.length !== allPolicies.length) { fails++; console.log("  FAIL  Vikram & Sons should be every policy's carrier (only one carrier exists) but shows " + meridianPolicies.length + " of " + allPolicies.length); }
   else console.log("  PASS  Vikram & Sons is the carrier on all " + meridianPolicies.length + " policies");
 
-  var carrierTxt = renderText("dashboard", "", "Carrier");
-  ["Vikram & Sons", "Premium by MGA", "Premium by broker", "Premium by state", "New business issued", "Claims and reserves", "Loss ratio"].forEach(function (needle) {
-    if (carrierTxt.indexOf(needle) === -1) { fails++; console.log('  FAIL  Carrier dashboard missing "' + needle + '"'); }
-  });
-  console.log("  PASS  Carrier dashboard shows its own identity, and — unlike MGA/Broker, which only get one — both the Broker and MGA breakdown panels");
-
-  var carrierDom = renderDom("dashboard", "", "Carrier");
-  var carrierKpiValues = carrierDom.querySelectorAll(".kpi-value");
-  var carrierPremiumShown = Array.prototype.some.call(carrierKpiValues, function (el) { return el.textContent === PAS3.moneyShort(meridianPremium); });
-  if (!carrierPremiumShown) { fails++; console.log("  FAIL  Carrier dashboard's In-force premium KPI does not match " + PAS3.moneyShort(meridianPremium) + ", the real figure scoped to Vikram & Sons' own book"); }
-  else console.log("  PASS  Carrier dashboard's In-force premium (" + PAS3.moneyShort(meridianPremium) + ") matches its own book's real total — this is what makes \"New business issued\" below it the carrier's own trend");
+  var carrierActive = meridianPolicies.filter(function (p) { return p.status === "Active"; }).length;
+  var carrierShownActive = Array.prototype.some.call(renderDom("dashboard", "", "Carrier").querySelectorAll(".kpi-value"), function (el) { return el.textContent === String(carrierActive); });
+  if (!carrierShownActive) { fails++; console.log("  FAIL  Carrier dashboard's Active policies does not match its own book's " + carrierActive); }
+  else console.log("  PASS  Carrier dashboard's Active policies (" + carrierActive + ") is its own book's figure");
 
   var carrierShown = (renderDom("registry", "", "Carrier").textContent.match(/Showing (\d+) of/) || [])[1];
   if (Number(carrierShown) !== meridianPolicies.length) { fails++; console.log("  FAIL  Policy Register's own count shows " + carrierShown + " for Carrier, expected exactly " + meridianPolicies.length); }
@@ -888,7 +861,7 @@ console.log("\n  claims & reserves: real data, internally consistent with the ex
   var mgaTxt2 = mgaDom2.textContent.replace(/\s+/g, " ");
   var expectedRatio = (Math.round(cornerstoneFin.lossRatio * 1000) / 10) + "%";
   if (mgaTxt2.indexOf(expectedRatio) === -1) { fails++; console.log('  FAIL  MGA dashboard does not show its own book\'s real loss ratio "' + expectedRatio + '"'); }
-  else console.log("  PASS  MGA dashboard's Claims & reserves panel (" + expectedRatio + ") matches the real earned-basis figure for its own scoped on-risk book");
+  else console.log("  PASS  MGA dashboard's Claims and reserves tab (" + expectedRatio + ") matches the real earned-basis figure for its own scoped on-risk book");
   var expectedCombined = (Math.round(cornerstoneFin.combinedRatio * 1000) / 10) + "%";
   if (mgaTxt2.indexOf(expectedCombined) === -1) { fails++; console.log('  FAIL  MGA dashboard does not show its own combined ratio "' + expectedCombined + '" — a scoped role gets the loss ratio but not the profitability answer'); }
   else console.log("  PASS  the scoped role also sees its own combined ratio (" + expectedCombined + "), not just the loss ratio");

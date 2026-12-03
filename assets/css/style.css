@@ -185,11 +185,12 @@ button { font-family: inherit; }
 .sidebar.collapsed .sidebar-brand-logo, .sidebar.collapsed .nav-group-label,
 .sidebar.collapsed .nav-item-label, .sidebar.collapsed .reset-demo-label, .sidebar.collapsed .nav-collapse-label { display: none; }
 .sidebar.collapsed .nav-item, .sidebar.collapsed .reset-demo-btn, .sidebar.collapsed .nav-collapse-btn { justify-content: center; padding-inline: 0; }
-/* The full-colour VeriDex logo has dark lettering, so it sits on a white card in the dark sidebar.
-   A collapsed sidebar shows the mark alone. */
-.sidebar-brand { display: flex; justify-content: center; padding: 0 0 16px; }
-.sidebar-brand-logo { display: block; width: 100%; height: auto; background: #fff; border-radius: 8px; padding: 8px 10px; }
-.sidebar-brand-mark { display: none; width: 34px; height: auto; background: #fff; border-radius: 6px; padding: 3px; }
+/* VeriDex dark-mode logo (white lettering) directly on the navy sidebar, aligned with the nav
+   items and set off by a divider. A collapsed sidebar shows the mark alone. */
+.sidebar-brand { display: flex; align-items: center; min-height: 52px; padding: 0 8px 12px; margin-bottom: 14px; border-bottom: 1px solid var(--color-shell-accent); flex-shrink: 0; }
+.sidebar-brand-logo { display: block; width: 176px; max-width: 100%; height: auto; }
+.sidebar-brand-mark { display: none; width: 36px; height: auto; }
+.sidebar.collapsed .sidebar-brand { justify-content: center; padding-inline: 0; }
 .sidebar.collapsed .sidebar-brand-mark { display: block; }
 .nav-group { margin-bottom: 12px; }
 .nav-group-label { font-size: 11px; font-weight: 600; color: var(--color-shell-text); text-transform: uppercase; letter-spacing: 0.6px; padding: 0 8px 4px; }
@@ -242,6 +243,9 @@ button { font-family: inherit; }
   .sidebar.collapsed .sidebar-brand-logo, .sidebar.collapsed .nav-group-label,
   .sidebar.collapsed .nav-item-label, .sidebar.collapsed .reset-demo-label, .sidebar.collapsed .nav-collapse-label { display: initial; }
   .sidebar.collapsed .nav-item, .sidebar.collapsed .reset-demo-btn, .sidebar.collapsed .nav-collapse-btn { justify-content: flex-start; padding-inline: 13px; }
+  /* On a phone the drawer is always full width, so it shows the full logo, never the mark. */
+  .sidebar.collapsed .sidebar-brand { justify-content: flex-start; padding-inline: 8px; }
+  .sidebar.collapsed .sidebar-brand-mark { display: none; }
   .nav-scrim.show { display: block; }
   .main-col { width: 100%; }
   .topbar { padding: 0 12px; gap: 8px; }

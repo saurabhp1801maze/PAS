@@ -1910,7 +1910,7 @@ var CLAIMS_BY_ID = {
 
   /* ================= roles ================= */
   /* Roles are admin-manageable, not hardcoded: seeded with four defaults the first time this
-     loads, then persisted to sessionStorage (`pas.rolesConfig.v1`) exactly like policies/terms —
+     loads, then persisted to sessionStorage (`pas.rolesConfig.v2`) exactly like policies/terms —
      an admin's edits and any custom roles they add survive navigation for the rest of the demo
      session (see Admin Configuration). PAS.ROLES is a live snapshot of that store, reassigned on
      every load/save so every existing call site that reads PAS.ROLES[key] — the role-switcher
@@ -1927,8 +1927,9 @@ var CLAIMS_BY_ID = {
   var ALL_NAV_KEYS = [];
   PAS.NAV.forEach(function (g) { g.items.forEach(function (it) { ALL_NAV_KEYS.push(it[0]); }); });
   var OPS_DESK_KEYS = ["endorsement-desk", "cancellation-desk", "reinstatement-desk", "renewal-desk", "servicing-desk", "transfer-desk"];
-  var BROKER_NAV = ALL_NAV_KEYS.filter(function (k) { return ["approvals", "terms", "admin-config"].indexOf(k) === -1; });
-  var MGA_NAV = ALL_NAV_KEYS.filter(function (k) { return OPS_DESK_KEYS.concat(["approvals", "terms", "admin-config"]).indexOf(k) === -1; });
+  /* Decision desks belong to those who decide: the MGA and the reinsurer see them, a broker does not. */
+  var BROKER_NAV = ALL_NAV_KEYS.filter(function (k) { return OPS_DESK_KEYS.concat(["approvals", "terms", "admin-config"]).indexOf(k) === -1; });
+  var MGA_NAV = ALL_NAV_KEYS.filter(function (k) { return ["approvals", "terms", "admin-config"].indexOf(k) === -1; });
 
   var DEFAULT_ROLES = {
     "Super Admin": {
@@ -1947,23 +1948,23 @@ var CLAIMS_BY_ID = {
       label: "Broker", icon: "users", tone: "amber", identity: "Arora & Sons",
       scope: "producer", canDecide: false, canRequest: true, canManageUsers: false, canManageRoles: false,
       visibleNav: BROKER_NAV, isSystem: true,
-      desc: "The business this producer placed, and nothing else. Can raise a request (a cancellation, an endorsement); cannot decide one.",
+      desc: "The business this producer placed, and nothing else. No decision desks; cannot decide a request.",
     },
     MGA: {
       label: "MGA", icon: "building-2", tone: "green", identity: "Vikas & Co",
-      scope: "mga", canDecide: false, canRequest: false, canManageUsers: false, canManageRoles: false,
+      scope: "mga", canDecide: true, canRequest: false, canManageUsers: false, canManageRoles: false,
       visibleNav: MGA_NAV, isSystem: true,
-      desc: "The business placed through this MGA, and nothing else. Read-only, and genuinely scoped to its own book — an MGA sees its own business; decisions stay with an admin.",
+      desc: "The business placed through this MGA, and nothing else. Has the decision desks for its own book.",
     },
     Carrier: {
       label: "Carrier", icon: "shield-check", tone: "blue", identity: "Vikram & Sons",
-      scope: "carrier", canDecide: false, canRequest: false, canManageUsers: false, canManageRoles: false,
+      scope: "carrier", canDecide: true, canRequest: false, canManageUsers: false, canManageRoles: false,
       visibleNav: MGA_NAV, isSystem: true,
-      desc: "The business written on this carrier's own paper, and nothing else — its new business trend, loss activity and reserves, not Vikram & Sons's whole book. Read-only, with visibility into both the MGA and Broker layers underneath it.",
+      desc: "The business written on this carrier's own paper, and nothing else — its new business trend, loss activity and reserves, not Vikram & Sons's whole book. Has the decision desks, with visibility into both the MGA and Broker layers underneath it.",
     },
   };
 
-  var ROLES_KEY = "pas.rolesConfig.v1";
+  var ROLES_KEY = "pas.rolesConfig.v2";
   function loadRolesConfig() {
     var raw;
     try { raw = sessionStorage.getItem(ROLES_KEY); } catch (e) { raw = null; }

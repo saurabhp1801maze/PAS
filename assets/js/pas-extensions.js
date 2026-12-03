@@ -483,6 +483,7 @@
       documents: [], history: [{ id: uid("TXN"), seq: 1, date: todayISO(), recordedAt: new Date().toISOString(), status: "Completed", user: "UW Module", type: "Bind", title: "Bound by underwriting module", detail: "Received from external UW module via PAS inbound API.", meta: { source: "underwriting-module" } }],
       risk: {}, claims: [],
     });
+    policy = PAS.withBinderDoc(policy);
     policies.push(policy);
     PAS._savePolicies(policies);
     PAS.appendAuditLog({ action: "inbound.bind", policyId: id, detail: "Bound policy received from UW module" });

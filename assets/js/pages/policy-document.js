@@ -24,9 +24,9 @@
     var page = ui.h("div", {});
     page.appendChild(ui.backLink("Back to policy", function () { location.href = "policy-detail.html?policy=" + encodeURIComponent(policy.id) + "&tab=documents"; }));
     page.appendChild(ui.pageHeader({
-      icon: "file-text", tone: "indigo", title: "Policy document — " + policy.id,
+      icon: "file-text", tone: "indigo", title: (p.documentType === "Binder" ? "Binder — " : "Policy document — ") + policy.id,
       sub: p.namedInsured + " · v" + doc.version,
-      what: "The full policy record as issued — cover, term and premium composition — frozen at the moment this version was generated.",
+      what: p.documentType === "Binder" ? "The cover note: provisional cover as bound, until the policy is issued." : "The full policy record as issued — cover, term and premium composition — frozen at the moment this version was generated.",
       why: "Use Download PDF for the customer's copy; the on-screen policy record can keep moving after this snapshot was taken.",
     }));
 
@@ -36,6 +36,16 @@
       { label: "Premium", value: money(p.premium) },
       { label: "Status", value: PAS.statusLabel(p.status) },
     ]));
+
+    if (p.binder) {
+      var cover = ui.panel({ title: "Binder", what: "Provisional cover until formal issue." }, []);
+      var cb = cover.querySelector(".panel-body");
+      cb.appendChild(ui.kv({ k: "Binder number", v: p.binder.number, mono: true }));
+      cb.appendChild(ui.kv({ k: "Bound on", v: PAS.fmtDate(p.binder.boundOn) }));
+      cb.appendChild(ui.kv({ k: "Expires", v: PAS.fmtDate(p.binder.expiryDate) }));
+      (p.binder.subjectivities || []).forEach(function (s) { cb.appendChild(ui.kv({ k: "Subjectivity", v: s.label + (s.met ? " — met" : s.waived ? " — waived" : " — outstanding") })); });
+      page.appendChild(cover);
+    }
 
     var about = ui.panel({ title: "Named insured & placement" }, []);
     var ab = about.querySelector(".panel-body");

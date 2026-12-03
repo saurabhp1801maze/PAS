@@ -1626,6 +1626,16 @@ var CLAIMS_BY_ID = {
     if (p.status === "Bound" && ISSUE_FAILURES[p.id]) p.issueFailure = Object.assign({}, ISSUE_FAILURES[p.id]);
   }
 
+  /* A bound policy holds a binder document: the cover note, frozen as it was bound. It stays on the
+     file after issue, as the record of what covered the insured until then. */
+  function withBinderDoc(p) {
+    if (!p.binder || (p.documents || []).some(function (d) { return d.type === "Binder"; })) return p;
+    var doc = { id: uid("DOC"), name: "Binder (cover note)", version: 1, generatedAt: p.binder.boundOn, type: "Binder" };
+    if (PAS.policyDocumentPayload) doc.payload = Object.assign(PAS.policyDocumentPayload(p), { documentType: "Binder", binder: JSON.parse(JSON.stringify(p.binder)) });
+    return Object.assign({}, p, { documents: (p.documents || []).concat([doc]) });
+  }
+  PAS.withBinderDoc = withBinderDoc;
+
   function seedPolicies() {
     var list = fetchSeedRecords();
     list.forEach(function (p) {
@@ -1638,6 +1648,7 @@ var CLAIMS_BY_ID = {
       }
       seedIssueFailure(p);
       backfillOverdueIssuance(p);
+      if (p.status === "Bound") p.documents = withBinderDoc(p).documents;
       backfillEndorsementTrail(p);
       seedExtraCancelRequest(p);
       freezeSeedInvoices(p);
@@ -2343,6 +2354,7 @@ var CLAIMS_BY_ID = {
       var t = pushTxn(withCompleted, { date: todayISO(), type: "Underwriting", title: "Underwriting: " + outcome, detail: audit.comment || ("Decided by underwriter. Score " + meta.score + ", " + meta.tier + "."), user: audit.user, meta: Object.assign({}, meta, { audit: audit }) });
       if (outcome === "Approve") {
         var bound = Object.assign({}, t, { status: "Bound", binder: { number: uid("BN"), boundOn: todayISO(), expiryDate: addDays(todayISO(), 30), subjectivities: [{ label: "Signed proposal form", met: true }] } });
+        bound = withBinderDoc(bound);
         return (issueGatesPass(bound) && !PAS.requiresManualIssue(bound)) ? doIssue(bound, true) : bound;
       }
       if (outcome === "Decline") return Object.assign({}, t, { status: "Declined" });
@@ -2357,6 +2369,37 @@ var CLAIMS_BY_ID = {
     });
   };
   PAS.issueFailureOpen = function (p) { return !!(p.issueFailure && !p.issueFailure.checkedOn); };
+  /* Why a failed policy still cannot be issued, apart from the failure itself. Empty = it can. */
+  PAS.issueBlockers = function (p) {
+    var out = [];
+    if (p.status !== "Bound" || !p.binder) return ["The policy is not bound."];
+    if (daysBetween(todayISO(), p.binder.expiryDate) < 0) out.push("The binder expired on " + p.binder.expiryDate + ".");
+    (p.binder.subjectivities || []).filter(blocksIssue).forEach(function (s) { out.push("Outstanding subjectivity: " + s.label + "."); });
+    return out;
+  };
+  /* The one button on a failed policy: record the check, then issue. Anyone can use it. */
+  PAS.checkAndIssue = function (id, audit) {
+    var p = PAS.getPolicy(id);
+    if (!p || !p.issueFailure || PAS.issueBlockers(p).length) return false;
+    PAS.checkIssueFailure(id, (audit && audit.comment) || "");
+    PAS.issuePolicy(id, audit);
+    return true;
+  };
+  /* Confirmation and API call around PAS.checkAndIssue, shared by every screen with the button. */
+  PAS.promptCheckAndIssue = function (p, done) {
+    var f = p.issueFailure;
+    PAS.ui.confirmDecision({
+      action: "Check & issue", policyNo: p.id, tone: "green",
+      warning: f.step + " failed: " + f.reason + " " + f.check + " In the comment, say what you checked. Issuing cannot be undone.",
+    }).then(function (comment) {
+      if (comment == null) return;
+      var text = typeof comment === "object" ? comment.comment : comment;
+      var audit = PAS.makeAudit("Issue", text);
+      PAS.api.call("POST", "/api/v1/policies/" + p.id + "/issue", { generateDocuments: true, note: text },
+        { module: "Issuance", policyId: p.id, statusCode: 200, label: "Issue policy — " + p.holder, response: { policyNumber: p.id, status: "active", events: ["policyIssued"] } })
+        .then(function () { PAS.checkAndIssue(p.id, audit); done(); });
+    });
+  };
   PAS.issuePolicy = function (id, audit) {
     return patch(id, function (p) {
       if (PAS.issueFailureOpen(p)) return p;

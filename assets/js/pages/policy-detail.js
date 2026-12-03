@@ -44,6 +44,15 @@
     var page = ui.h("div", {});
     page.appendChild(ui.backLink("Policy register", function () { location.href = "registry.html"; }));
     page.appendChild(ui.recordHead(policy));
+    if (policy.status === "Bound" && policy.issueFailure) {
+      var f = policy.issueFailure, blockers = PAS.issueBlockers(policy);
+      var failBox = ui.h("div", { class: "mb-12" });
+      failBox.appendChild(ui.callout("bad", f.step + " failed on " + PAS.fmtDate(f.failedOn) + ". " + f.reason + (blockers.length ? " Cannot issue yet: " + blockers.join(" ") : " " + f.check)));
+      var issueBtn = ui.h("button", { class: "btn tone-primary", type: "button", disabled: blockers.length > 0 }, "Check & issue");
+      issueBtn.addEventListener("click", function () { PAS.promptCheckAndIssue(policy, render); });
+      failBox.appendChild(issueBtn);
+      page.appendChild(failBox);
+    }
     var overviewKpis = ui.kpiRow([
       { label: "Term", value: PAS.fmtDate(policy.effectiveDate) + " → " + PAS.fmtDate(policy.expirationDate), tip: "Current coverage period." },
       { label: "Premium", value: PAS.money(policy.premium), tip: "Annual written premium." },
@@ -692,7 +701,7 @@
               .then(function () { PAS.downloadJson((payload.invoiceNumber || d.name) + ".json", payload); });
           });
           actions.appendChild(downloadBtn);
-        } else if (d.type === "Policy Document" && d.payload) {
+        } else if ((d.type === "Policy Document" || d.type === "Binder") && d.payload) {
           /* Policy documents leave PAS as a PDF (browser print-to-PDF on the formatted view),
              matching how a customer actually receives one — unlike the invoice, which stays JSON
              for the Billing module to consume programmatically. */

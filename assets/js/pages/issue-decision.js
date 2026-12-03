@@ -26,34 +26,15 @@
       { label: "Document template available", ok: true, why: "Schedule and certificate templates resolved for this product." },
     ];
     var failure = p.issueFailure;
-    var failureOpen = PAS.issueFailureOpen(p);
-    if (failure) gates.push({ label: "Issue failure checked", ok: !failureOpen, why: failureOpen ? failure.step + " failed on " + PAS.fmtDate(failure.failedOn) + "." : "Checked on " + PAS.fmtDate(failure.checkedOn) + "." });
     var canIssue = gates.every(function (g) { return g.ok; });
 
     var page = ui.h("div", {});
     page.appendChild(ui.backLink("Issue desk", function () { location.href = "issue.html"; }));
-    page.appendChild(ui.recordHead(p, canIssue ? ui.pill("green", "Ready to issue", "check-circle-2") : ui.pill("red", failureOpen ? "Issue failed" : unmet.length + " blocking", "alert-triangle")));
+    page.appendChild(ui.recordHead(p, canIssue ? (failure ? ui.pill("red", "Issue failed — check & issue", "alert-triangle") : ui.pill("green", "Ready to issue", "check-circle-2")) : ui.pill("red", unmet.length + " blocking", "alert-triangle")));
 
     var left = [];
     if (failure) {
-      var failBox = ui.h("div", { class: "mb-12" });
-      failBox.appendChild(ui.callout(failureOpen ? "bad" : "good", failureOpen
-        ? failure.step + " failed on " + PAS.fmtDate(failure.failedOn) + ". " + failure.reason
-        : "Checked on " + PAS.fmtDate(failure.checkedOn) + ". The policy can now be issued." + (failure.checkNote ? " Note: " + failure.checkNote : "")));
-      if (failureOpen) {
-        var noteInput = ui.h("input", { class: "field-input", placeholder: "What you checked or fixed" });
-        var checkMsg = ui.h("div", { class: "field-hint" }, "To check: " + failure.check);
-        var checkBtn = ui.h("button", { class: "btn", type: "button" }, "Mark as checked");
-        checkBtn.addEventListener("click", function () {
-          if (!noteInput.value.trim()) { checkMsg.textContent = "Write what you checked before marking it. To check: " + failure.check; return; }
-          PAS.checkIssueFailure(p.id, noteInput.value.trim());
-          render();
-        });
-        failBox.appendChild(ui.field({ label: "Check note" }, noteInput));
-        failBox.appendChild(checkMsg);
-        failBox.appendChild(checkBtn);
-      }
-      left.push(failBox);
+      left.push(ui.h("div", { class: "mb-12" }, ui.callout("bad", failure.step + " failed on " + PAS.fmtDate(failure.failedOn) + ". " + failure.reason + " " + failure.check)));
     }
     left.push(ui.tipLabel({ text: "Issue gates", what: "Every gate must pass before a policy can be issued.", rule: "Issue is blocked, not warned — an unmet gate disables the button.", className: "label-11 block mb-10" }));
     gates.forEach(function (g) {
@@ -149,7 +130,11 @@
     }
 
     page.appendChild(ui.decisionLayout(left, right, [
-      ui.confirmable(p.id, "—", "Issue", { label: "Issue policy & generate documents", tone: "primary", icon: "file-check-2", onRun: doIssue, disabled: !canIssue, disabledReason: failureOpen ? "Check the issue failure first." : unmet.length ? ("Outstanding subjectivity: " + unmet.map(function (s) { return s.label; }).join(", ")) : "An issue gate has not passed." }),
+      failure ? (function () {
+        var b = ui.h("button", { class: "btn tone-primary", type: "button", disabled: !canIssue }, "Check & issue");
+        b.addEventListener("click", function () { PAS.promptCheckAndIssue(p, function () { ui.flashThenGo("issue.html", flash("Issue")); }); });
+        return b;
+      })() : ui.confirmable(p.id, "—", "Issue", { label: "Issue policy & generate documents", tone: "primary", icon: "file-check-2", onRun: doIssue, disabled: !canIssue, disabledReason: unmet.length ? ("Outstanding subjectivity: " + unmet.map(function (s) { return s.label; }).join(", ")) : "An issue gate has not passed." }),
       ui.confirmable(p.id, "—", "Escalate", { label: "Escalate", icon: "arrow-up-right", showCategory: true, onRun: hold("Escalate") }),
       ui.confirmable(p.id, "—", "Request More Information", { label: "Request more information", icon: "corner-up-left", showCategory: true, onRun: hold("Request More Information") }),
     ]));

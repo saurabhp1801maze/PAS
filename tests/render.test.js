@@ -1591,8 +1591,8 @@ console.log("\n  policy issuance is automated — real state transitions, no man
   PAS4.decide("SUB-2026-0044", "Approve", { score: 61, tier: "Within agent authority", note: "test" });
   var afterApprove = PAS4.getPolicy("SUB-2026-0044");
   if (afterApprove.status !== "Active") { fails++; console.log("  FAIL  approving a submission with a clean binder left status=" + afterApprove.status + ", expected Active (auto-issued)"); }
-  else if (afterApprove.documents.length !== 2) { fails++; console.log("  FAIL  auto-issue did not generate the schedule + certificate documents"); }
-  else console.log("  PASS  approving a submission with nothing outstanding auto-issues immediately (status=Active, 2 documents generated)");
+  else if (afterApprove.documents.map(function (d) { return d.type; }).sort().join(",") !== "Binder,Certificate,Schedule") { fails++; console.log("  FAIL  auto-issue did not generate the schedule + certificate documents alongside the binder"); }
+  else console.log("  PASS  approving a submission with nothing outstanding auto-issues immediately (status=Active, schedule and certificate generated, binder kept)");
 
   /* Clearing the last unmet subjectivity on an already-bound policy should also auto-issue. */
   var before = PAS4.getPolicy("POL-2026-00311");

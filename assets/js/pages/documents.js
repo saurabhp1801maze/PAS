@@ -7,7 +7,7 @@
     var policies = PAS.getScopedPolicies();
     var docs = policies.reduce(function (acc, p) { (p.documents || []).forEach(function (d) { acc.push({ p: p, d: d }); }); return acc; }, []);
     var q = "", typeF = "All";
-    var TYPES = ["All", "Schedule", "Certificate", "Notice", "Evidence"];
+    var TYPES = ["All", "Quote", "Binder", "Schedule", "Certificate", "Notice", "Evidence"];
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({

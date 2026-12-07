@@ -85,7 +85,7 @@
           { label: "User By", rule: "Read-only: this log records what happened." }],
         rows: pageRows.map(function (t) {
           var seqSpan = ui.h("span", { style: { fontFamily: "var(--mono)", fontSize: "11.5px", color: "var(--color-muted)" } }, "#" + t.h.seq);
-          var policyBtn = ui.h("button", { class: "btn ghost-link", style: { fontFamily: "var(--mono)", fontSize: "11.5px" } }, t.p.id);
+          var policyBtn = ui.h("button", { class: "btn ghost-link" }, ui.cellId(t.p.id));
           policyBtn.addEventListener("click", function () { location.href = "policy-detail.html?policy=" + encodeURIComponent(t.p.id); });
           /* recordedAt is a full ISO timestamp; PAS.fmtDate only accepts a plain YYYY-MM-DD (it
              appends its own "T00:00:00"), so the date portion has to be sliced off before it goes

@@ -54,6 +54,9 @@
     ab.appendChild(ui.kv({ k: "Carrier", v: p.carrier || "—" }));
     ab.appendChild(ui.kv({ k: "State", v: p.state || "—" }));
     ab.appendChild(ui.kv({ k: "Product", v: p.product || "—" }));
+    var market = p.marketType || PAS.marketTypeOf(policy);
+    ab.appendChild(ui.kv({ k: "Market type", v: market }));
+    if (market === "Non-admitted") ab.appendChild(ui.callout("warn", PAS.NON_ADMITTED_NOTICE));
     if (p.ratingVersion) ab.appendChild(ui.kv({ k: "Rating version", v: p.ratingVersion }));
     page.appendChild(about);
 

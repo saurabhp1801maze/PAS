@@ -20,6 +20,8 @@
     var states = ["All"].concat(Array.from(new Set(policies.map(function (p) { return p.state; }))).sort());
     var productParam = params.get("product");
     var stateParam = params.get("state");
+    var marketParam = params.get("market");
+    var mf = PAS.MARKET_TYPES.indexOf(marketParam) !== -1 ? marketParam : "All";
     var q = "", sf = (statusParam && STATUS_BUCKETS.indexOf(statusParam) !== -1) ? statusParam : "All",
         pf = (productParam && products.indexOf(productParam) !== -1) ? productParam : "All",
         stf = (stateParam && states.indexOf(stateParam) !== -1) ? stateParam : "All";
@@ -114,6 +116,10 @@
     states.forEach(function (s) { stateSelect.appendChild(ui.h("option", { value: s }, s === "All" ? "All states" : s)); });
     stateSelect.value = stf;
     filters.appendChild(stateSelect);
+    var marketSelect = ui.h("select", { class: "register-select", title: "Market type" });
+    ["All"].concat(PAS.MARKET_TYPES).forEach(function (m) { marketSelect.appendChild(ui.h("option", { value: m }, m === "All" ? "Admitted and non-admitted" : m)); });
+    marketSelect.value = mf;
+    filters.appendChild(marketSelect);
     toolbar.appendChild(filters);
 
     function match(p) {
@@ -121,19 +127,21 @@
         && (sf === "All" || bucketOf(p) === sf)
         && (pf === "All" || p.product === pf)
         && (stf === "All" || p.state === stf)
+        && (mf === "All" || PAS.marketTypeOf(p) === mf)
         && (p.holder.toLowerCase().indexOf(q.toLowerCase()) !== -1 || p.id.toLowerCase().indexOf(q.toLowerCase()) !== -1);
     }
-    function filtersActive() { return sf !== "All" || pf !== "All" || stf !== "All" || !!q; }
+    function filtersActive() { return sf !== "All" || pf !== "All" || stf !== "All" || mf !== "All" || !!q; }
 
     /* `record` and `insured` are locked visible — without an identifying column the table would
        be useless to click into, so they're not offered in the Columns picker at all. */
     var registryTable = ui.sortableTable({
-      storageKey: "pas.registry.columns.v2",
-      defaultVisible: ["record", "insured", "product", "status", "premium", "termNo", "claims", "version", "docs"],
+      storageKey: "pas.registry.columns.v3",
+      defaultVisible: ["record", "insured", "product", "market", "status", "premium", "termNo", "claims", "version", "docs"],
       columns: [
         { key: "record", label: "Record", locked: true, sortValue: function (p) { return p.id; }, cell: function (p) { return ui.cellId(p.id); } },
         { key: "insured", label: "Insured", locked: true, sortValue: function (p) { return (p.holder || "").toLowerCase(); }, cell: function (p) { return ui.cellName(p.holder); } },
         { key: "product", label: "Product", sortValue: function (p) { return p.product || ""; }, cell: function (p) { return p.product; } },
+        { key: "market", label: "Market type", what: "Admitted, or non-admitted (surplus lines).", sortValue: function (p) { return PAS.marketTypeOf(p); }, cell: function (p) { var m = PAS.marketTypeOf(p); return ui.pill(m === "Admitted" ? "gray" : "amber", m); } },
         { key: "status", label: "Status", what: "Position in the lifecycle state machine.", why: "Status decides which actions are legal on this record.", sortValue: function (p) { return bucketOf(p); }, cell: function (p) { var b = bucketOf(p); return ui.pill(BUCKET_TONE[b], PAS.bucketLabel(b)); } },
         { key: "premium", label: "Premium", what: "Annual written premium.", sortValue: function (p) { return p.premium || 0; }, cell: function (p) { return PAS.money(p.premium); } },
         { key: "termNo", label: "Term no", what: "The number of the current term: 1 until the first renewal.", sortValue: function (p) { return p.termNumber || 0; }, cell: function (p) { return String(p.termNumber || 1); } },
@@ -161,9 +169,9 @@
     ]);
     exportBtn.addEventListener("click", function () {
       var rows = policies.filter(match);
-      var header = ["id", "holder", "product", "status", "premium", "effectiveDate", "expirationDate", "state"];
+      var header = ["id", "holder", "product", "marketType", "status", "premium", "effectiveDate", "expirationDate", "state"];
       var lines = [header.join(",")].concat(rows.map(function (p) {
-        return [p.id, JSON.stringify(p.holder || ""), JSON.stringify(p.product || ""), bucketOf(p) === "Issue Failed" ? "Issue Failed" : PAS.statusLabel(p.status), p.premium, p.effectiveDate, p.expirationDate, JSON.stringify(p.state || "")].join(",");
+        return [p.id, JSON.stringify(p.holder || ""), JSON.stringify(p.product || ""), PAS.marketTypeOf(p), bucketOf(p) === "Issue Failed" ? "Issue Failed" : PAS.statusLabel(p.status), p.premium, p.effectiveDate, p.expirationDate, JSON.stringify(p.state || "")].join(",");
       }));
       var blob = new Blob([lines.join("\n")], { type: "text/csv" });
       var a = document.createElement("a");
@@ -185,6 +193,7 @@
       if (sf !== "All") extra.push(sf);
       if (pf !== "All") extra.push(pf);
       if (stf !== "All") extra.push(stf);
+      if (mf !== "All") extra.push(mf);
       if (q) extra.push("\"" + q + "\"");
       noteEl.textContent = "Showing " + filtered.length + " of " + policies.length + " records, " + pt.noteText() +
         (extra.length ? " — filtered by " + extra.join(", ") : "") + ".";
@@ -195,6 +204,7 @@
     statusSelect.addEventListener("change", function () { sf = statusSelect.value; onFilterChange(); });
     productSelect.addEventListener("change", function () { pf = productSelect.value; onFilterChange(); });
     stateSelect.addEventListener("change", function () { stf = stateSelect.value; onFilterChange(); });
+    marketSelect.addEventListener("change", function () { mf = marketSelect.value; onFilterChange(); });
     refresh();
 
     var root = document.getElementById("page-content");

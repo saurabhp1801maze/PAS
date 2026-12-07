@@ -177,7 +177,13 @@
     return pill(init.tone, label, init.icon);
   }
   function cellOpen(label) { return h("span", { class: "cell-open" }, [document.createTextNode(label || "Open"), PAS.icon("arrow-right", { size: 11 })]); }
-  function cellId(v) { return h("span", { class: "cell-id" }, v); }
+  /* A policy number carries its market type under it (CSS, from data-market). */
+  function cellId(v) {
+    var el = h("span", { class: "cell-id" }, v);
+    var market = PAS.marketTypeById ? PAS.marketTypeById(v) : null;
+    if (market) el.setAttribute("data-market", market);
+    return el;
+  }
   function cellName(v) { return h("span", { class: "cell-name" }, v); }
   function methodBadge(method) { return h("span", { class: "method-badge" + (method === "GET" ? " get" : "") }, method); }
   function statusCodeBadge(code) {
@@ -985,7 +991,7 @@
        record name above the KPI strip) — same one-<h1>-per-page fix as pageHeader(), for the
        same reason: nothing was a heading here at all before. */
     left.appendChild(h("h1", { class: "record-head-name" }, p.holder));
-    left.appendChild(h("div", { class: "record-head-meta" }, p.product + " · via " + p.producer + " · " + PAS.money(p.premium)));
+    left.appendChild(h("div", { class: "record-head-meta" }, p.product + " · " + PAS.marketTypeOf(p) + " · via " + p.producer + " · " + PAS.money(p.premium)));
     wrap.appendChild(left);
     var rightWrap = h("div", { class: "record-head-right" });
     if (right) appendKids(rightWrap, right);

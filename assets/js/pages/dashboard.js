@@ -33,6 +33,7 @@
   function drilldownHref(dim, name) {
     if (dim === "product") return "registry.html?product=" + encodeURIComponent(name);
     if (dim === "state") return "registry.html?state=" + encodeURIComponent(name);
+    if (dim === "marketType") return "registry.html?market=" + encodeURIComponent(name);
     if (dim === "producer") return "brokers.html?broker=" + encodeURIComponent(name);
     if (dim === "mga") return "mgas.html?mga=" + encodeURIComponent(name);
     if (dim === "carrier") return "carriers.html?carrier=" + encodeURIComponent(name);
@@ -238,7 +239,7 @@
        policy attributes (who placed it, which wholesale facility bound it, whose paper it's
        written on) — replacing the old single "touched by" User filter, which mixed together
        every transaction actor regardless of role. */
-    var lobFilter = [], stateFilter = [], brokerFilter = [], mgaFilter = [], carrierFilter = [];
+    var lobFilter = [], stateFilter = [], brokerFilter = [], mgaFilter = [], carrierFilter = [], marketFilter = [];
     var lobOptions = Array.from(new Set(allPolicies.map(function (p) { return p.product; }))).sort();
     var stateOptions = Array.from(new Set(allPolicies.map(function (p) { return p.state; }).filter(Boolean))).sort();
     /* Broker and MGA options carry their type (Individual vs Organization — "Direct" isn't a
@@ -260,6 +261,7 @@
       var parts = [];
       if (lobFilter.length) parts.push(lobFilter.join("/"));
       if (stateFilter.length) parts.push(stateFilter.join("/"));
+      if (marketFilter.length) parts.push(marketFilter.join("/"));
       if (brokerFilter.length) parts.push("broker " + brokerFilter.join("/"));
       if (mgaFilter.length) parts.push("MGA " + mgaFilter.join("/"));
       if (carrierFilter.length) parts.push("reinsurer " + carrierFilter.join("/"));
@@ -269,7 +271,7 @@
        the policy record, so scoping is a plain field match, no transaction-history walk needed. */
     function scopedPolicies() {
       return allPolicies.filter(function (p) {
-        return matchesMulti(lobFilter, p.product) && matchesMulti(stateFilter, p.state)
+        return matchesMulti(lobFilter, p.product) && matchesMulti(stateFilter, p.state) && matchesMulti(marketFilter, p.marketType)
           && matchesMulti(brokerFilter, p.producer) && matchesMulti(mgaFilter, p.mga) && matchesMulti(carrierFilter, p.carrier);
       });
     }
@@ -296,8 +298,8 @@
        sit in the page header's top-right corner. */
     var resetFiltersBtn = ui.h("button", { class: "btn", type: "button" }, [PAS.icon("x-circle", { size: 13 }), document.createTextNode(" Reset filters")]);
     resetFiltersBtn.addEventListener("click", function () {
-      lobFilter = []; stateFilter = []; brokerFilter = []; mgaFilter = []; carrierFilter = [];
-      lobMS.setSelected([]); stateMS.setSelected([]); brokerMS.setSelected([]); mgaMS.setSelected([]); carrierMS.setSelected([]);
+      lobFilter = []; stateFilter = []; brokerFilter = []; mgaFilter = []; carrierFilter = []; marketFilter = [];
+      marketMS.setSelected([]); lobMS.setSelected([]); stateMS.setSelected([]); brokerMS.setSelected([]); mgaMS.setSelected([]); carrierMS.setSelected([]);
       buildAll();
     });
     page.appendChild(ui.pageHeader({
@@ -318,6 +320,11 @@
     lobGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "Line of business"));
     var lobMS = lobGroup.appendChild(ui.multiSelect({ options: lobOptions, selected: lobFilter, allLabel: "All lines", onChange: function (sel) { lobFilter = sel; buildAll(); } }));
     filterBlock.appendChild(lobGroup);
+
+    var marketGroup = ui.h("div", {});
+    marketGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "Market type"));
+    var marketMS = marketGroup.appendChild(ui.multiSelect({ options: PAS.MARKET_TYPES, selected: marketFilter, allLabel: "All market types", onChange: function (sel) { marketFilter = sel; buildAll(); } }));
+    filterBlock.appendChild(marketGroup);
 
     var stateGroup = ui.h("div", {});
     stateGroup.appendChild(ui.h("div", { class: "label-11 mb-9" }, "State"));
@@ -391,6 +398,15 @@
       overviewPane.style.display = key === "overview" ? "" : "none";
       claimsPane.style.display = key === "claims" ? "" : "none";
     }
+    /* A broker sees how much credit is left to generate policies with, before anything else. */
+    if (spec.scope === "producer") {
+      var credit = PAS.brokerCredit(PAS.getActingIdentity());
+      page.appendChild(ui.kpiSection({ label: "Credit limit", sub: "Premium not yet remitted counts against the limit" }, [
+        { label: "Available credit", value: PAS.moneyShort(credit.available), tone: credit.available > credit.limit * 0.2 ? "green" : "red", tip: "The premium you can still generate: " + PAS.money(credit.available) + ".", href: "import-quote.html" },
+        { label: "Credit limit", value: PAS.moneyShort(credit.limit), tip: PAS.money(credit.limit) },
+        { label: "Used", value: PAS.moneyShort(credit.used), tone: "amber", tip: PAS.money(credit.bound) + " bound awaiting issue, plus " + PAS.money(credit.issued) + " on policies incepted in the last " + PAS.CREDIT_DAYS + " days." },
+      ]));
+    }
     page.appendChild(tabRow);
     page.appendChild(overviewPane);
     page.appendChild(claimsPane);
@@ -420,6 +436,7 @@
        separate panel. */
     var SEGMENT_DIMS = [
       { key: "product", label: "Line of business" },
+      { key: "marketType", label: "Market type" },
       { key: "state", label: "State" },
       { key: "producer", label: "Broker" },
       { key: "mga", label: "MGA" },
@@ -1294,7 +1311,7 @@
         claimsTableBody.appendChild(ui.dataTable({
           columns: ["Policy", "Claim type", "State", { label: "Status", what: "Open claims still carry a reserve; closed claims are fully paid." }, { label: "Incurred amount", what: "Paid plus reserved." }, { label: "Reserve", what: "Estimated amount held for an open claim." }],
           rows: claims.slice(start, start + claimsPageSize).map(function (x) {
-            return [linkCell(x.p.id, "policy-detail.html?policy=" + encodeURIComponent(x.p.id)), x.c.type, x.p.state, ui.pill(x.c.status === "Open" ? "amber" : "green", x.c.status), PAS.money(x.c.incurred), x.c.reserved ? PAS.money(x.c.reserved) : "—"];
+            return [linkCell(ui.cellId(x.p.id), "policy-detail.html?policy=" + encodeURIComponent(x.p.id)), x.c.type, x.p.state, ui.pill(x.c.status === "Open" ? "amber" : "green", x.c.status), PAS.money(x.c.incurred), x.c.reserved ? PAS.money(x.c.reserved) : "—"];
           }),
           wrapCells: true,
         }));
@@ -1396,7 +1413,7 @@
     function buildAll() {
       renderToggle(); buildFinancials(); buildKpis(); buildChart(); buildSnapshotPanels(); buildQueues(); buildClaims(); buildTopEntities();
       updateStatus.textContent = "Dashboard updated for " + periodNoteText() + filterNote() + ".";
-      resetFiltersBtn.disabled = !(lobFilter.length || stateFilter.length || brokerFilter.length || mgaFilter.length || carrierFilter.length);
+      resetFiltersBtn.disabled = !(marketFilter.length || lobFilter.length || stateFilter.length || brokerFilter.length || mgaFilter.length || carrierFilter.length);
     }
     buildAll();
   }

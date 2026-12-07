@@ -478,6 +478,7 @@
       id: id, holder: data.holder, product: data.product, status: "Bound",
       effectiveDate: data.effectiveDate || todayISO(), expirationDate: data.expirationDate || addYears(todayISO(), 1),
       premium: data.premium, producer: data.producer || "Direct", state: data.state || "Illinois",
+      marketType: data.marketType || "Admitted",
       sumInsured: data.sumInsured || "—", carrier: data.carrier || PAS.CARRIERS[0],
       binder: { number: uid("BN"), boundOn: todayISO(), expiryDate: addDays(todayISO(), 30), subjectivities: data.subjectivities || [{ label: "Signed proposal form", met: false }] },
       documents: [], history: [{ id: uid("TXN"), seq: 1, date: todayISO(), recordedAt: new Date().toISOString(), status: "Completed", user: "UW Module", type: "Bind", title: "Bound by underwriting module", detail: "Received from external UW module via PAS inbound API.", meta: { source: "underwriting-module" } }],
@@ -513,6 +514,7 @@
       producer: extra.producer || "Direct", state: extra.state || q.state || "—",
       submittedOn: todayISO(), sumInsured: extra.sumInsured || "—",
       carrier: extra.carrier || PAS.CARRIERS[0], mga: extra.mga || null,
+      marketType: extra.marketType || "Admitted",
       documents: [], risk: {}, claims: [],
       history: [{
         id: uid("TXN"), seq: 1, date: todayISO(), recordedAt: new Date().toISOString(),
@@ -679,6 +681,7 @@
     var q = (policy.quote && policy.quote.quote) || {};
     return {
       documentType: "Policy document",
+      marketType: PAS.marketTypeOf(policy),
       policyId: policy.id,
       namedInsured: policy.holder,
       producer: policy.producer,

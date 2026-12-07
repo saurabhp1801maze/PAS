@@ -410,6 +410,8 @@
     pb.appendChild(ui.kv({ k: "ETag", v: policy.etag || PAS.getPolicyEtag(policy.id), mono: true, what: "Concurrency token for PAS API writes." }));
     pb.appendChild(ui.kv({ k: "Auto-renew", v: policy.autoRenew ? "Yes" : "No" }));
     pb.appendChild(ui.kv({ k: "Status", v: ui.policyBadge(policy) }));
+    pb.appendChild(ui.kv({ k: "Market type", v: PAS.marketTypeOf(policy), what: "Admitted, or non-admitted (surplus lines)." }));
+    if (PAS.marketTypeOf(policy) === "Non-admitted") pb.appendChild(ui.callout("warn", PAS.NON_ADMITTED_NOTICE));
     if (policy.binder) {
       /* The binder's own facts; the subjectivities and the bind request live on Quote & bind. */
       pb.appendChild(ui.tipLabel({ text: "Binder", what: "Provisional cover note — legal evidence of cover until formal issue.", className: "label-11 block mt-13 mb-9" }));

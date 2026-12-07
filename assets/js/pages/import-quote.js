@@ -76,6 +76,16 @@
     var carrierSelect = ui.h("select", { class: "field-input" });
     PAS.CARRIERS.forEach(function (c) { carrierSelect.appendChild(ui.h("option", { value: c }, c)); });
     var mgaInput = ui.h("input", { class: "field-input", type: "text" });
+    var marketSelect = ui.h("select", { class: "field-input" });
+    PAS.MARKET_TYPES.forEach(function (m) { marketSelect.appendChild(ui.h("option", { value: m }, m)); });
+    /* A broker generates under their own name, against their own credit limit. */
+    var broker = (PAS.ROLES[PAS.getRole()] || {}).scope === "producer" ? PAS.getActingIdentity() : null;
+    if (broker) {
+      producerInput.value = broker;
+      producerInput.disabled = true;
+      var credit = PAS.brokerCredit(broker);
+      pb.insertBefore(ui.callout(credit.available > 0 ? "info" : "bad", "Available credit to generate policies: " + PAS.money(credit.available) + " of " + PAS.money(credit.limit) + " (" + PAS.money(credit.used) + " used)."), pb.firstChild);
+    }
 
     /* effDateInput, producerInput and carrierSelect always carry a value (today's date; "Direct";
        the first carrier), so — unlike the empty text inputs — "is it still empty" can't tell us
@@ -94,6 +104,7 @@
     formRow.appendChild(ui.field({ label: "Effective date", hint: "Pre-filled from the quote if it specifies one; otherwise defaults to today." }, effDateInput));
     formRow.appendChild(ui.field({ label: "State", hint: "Pre-filled from the quote; edit if it needs to match your state-naming convention." }, stateInput));
     formRow.appendChild(ui.field({ label: "Carrier", hint: "Pre-selected when the quote names a carrier PAS already knows." }, carrierSelect));
+    formRow.appendChild(ui.field({ label: "Market type", hint: "Non-admitted means surplus lines." }, marketSelect));
     formRow.appendChild(ui.field({ label: "MGA", hint: "Pre-filled from the quote's MGA/wholesale facility when present; otherwise enter it by hand." }, mgaInput));
     pb.appendChild(formRow);
 
@@ -145,7 +156,7 @@
 
       var broker = parsed.producing_broker || {};
       var producerName = firstString([iqmParties.broker, broker.agency_name, broker.producer_name, parsed.producer, q.producer]);
-      if (producerName && !producerTouched) producerInput.value = producerName;
+      if (producerName && !producerTouched && !broker) producerInput.value = producerName;
 
       var mgaName = firstString([iqmParties.mga, parsed.mga, q.mga]);
       if (mgaName && !mgaInput.value) mgaInput.value = mgaName;
@@ -203,10 +214,20 @@
         holder: holderInput.value.trim(), producer: producerInput.value.trim() || "Direct",
         effectiveDate: effDateInput.value || PAS.todayISO(), state: stateInput.value.trim(), carrier: carrierSelect.value,
         mga: mgaInput.value.trim() || null,
+        marketType: marketSelect.value,
         /* The quote payload has no separate "sum insured" field — coveragePremium (the rated
            premium for the coverage layer) is what this demo treats as the sum assured. */
         sumInsured: q.coveragePremium != null ? PAS.money(q.coveragePremium) : "—",
       };
+
+      if (broker) {
+        var left = PAS.brokerCredit(broker).available;
+        if ((q.finalPremium || 0) > left) {
+          errorBox.innerHTML = "";
+          errorBox.appendChild(ui.callout("bad", "Not enough credit: this premium is " + PAS.money(q.finalPremium) + " and only " + PAS.money(left) + " is available."));
+          return;
+        }
+      }
 
       var steps = ["Verifying details", "Generating policy document", "Issuing policy"];
       var progress = showProgressModal(steps);

@@ -913,6 +913,51 @@ var CLAIMS_BY_ID = {
   var MGA_TYPE = {};
   PAS.MGAS.forEach(function (m) { MGA_TYPE[m.name] = m.type; });
   PAS.MGA_TYPE = MGA_TYPE;
+  /* ================= market type: admitted or non-admitted =================
+     Admitted: the carrier is licensed in the state, files its rates and forms, and the state
+     guaranty fund stands behind the policy. Non-admitted (surplus lines): none of that, used for
+     risks the admitted market will not take, with surplus lines tax payable. */
+  PAS.MARKET_TYPES = ["Admitted", "Non-admitted"];
+  PAS.NON_ADMITTED_NOTICE = "Non-admitted (surplus lines) policy: the insurer is not licensed in this state and the state guaranty fund does not cover it. Surplus lines tax applies.";
+  PAS.marketTypeOf = function (p) {
+    if (!p) return "Admitted";
+    if (p.marketType) return p.marketType;
+    /* Seeded book: a stable share of the harder-to-place risks went to surplus lines. */
+    var h = hash32(String(p.id));
+    var hard = p.product === "Commercial Property" || p.product === "Marine Cargo";
+    var catExposed = p.product === "Home Owners" && /^(Florida|California|Louisiana|Texas)$/.test(p.state || "");
+    return (hard && h % 3 === 0) || (catExposed && h % 4 === 0) ? "Non-admitted" : "Admitted";
+  };
+  /* For table cells, which only know the policy number. A policy's market type never changes. */
+  var marketById = null;
+  PAS.marketTypeById = function (id) {
+    if (!/^(POL|SUB)-/.test(String(id))) return null;
+    if (!marketById || !marketById[id]) {
+      marketById = {};
+      PAS.getPolicies().forEach(function (p) { marketById[p.id] = PAS.marketTypeOf(p); });
+    }
+    return marketById[id] || null;
+  };
+
+  /* ================= broker credit limit =================
+     A broker places business on credit and remits the premium later. Used credit is the premium
+     not yet remitted: bound policies awaiting issue, plus policies incepted in the last
+     CREDIT_DAYS days. What is left is what the broker can still generate. */
+  PAS.CREDIT_DAYS = 30;
+  PAS.BROKER_CREDIT_LIMIT = { "Arora & Sons": 15000000 };
+  PAS.DEFAULT_CREDIT_LIMIT = 5000000;
+  PAS.brokerCredit = function (broker) {
+    var since = PAS.addDays(PAS.todayISO(), -PAS.CREDIT_DAYS);
+    var bound = 0, issued = 0;
+    PAS.getPolicies().forEach(function (p) {
+      if (p.producer !== broker) return;
+      if (p.status === "Bound") bound += p.premium || 0;
+      else if (p.status === "Active" && p.effectiveDate > since) issued += p.premium || 0;
+    });
+    var limit = PAS.BROKER_CREDIT_LIMIT[broker] || PAS.DEFAULT_CREDIT_LIMIT;
+    return { limit: limit, bound: Math.round(bound), issued: Math.round(issued), used: Math.round(bound + issued), available: Math.max(0, Math.round(limit - bound - issued)) };
+  };
+
   function hash32(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
   function mgaForPolicy(p) { return PAS.MGAS[0].name; }
   PAS.mgaForPolicy = mgaForPolicy;
@@ -1910,7 +1955,7 @@ var CLAIMS_BY_ID = {
 
   /* ================= roles ================= */
   /* Roles are admin-manageable, not hardcoded: seeded with four defaults the first time this
-     loads, then persisted to sessionStorage (`pas.rolesConfig.v2`) exactly like policies/terms —
+     loads, then persisted to sessionStorage (`pas.rolesConfig.v3`) exactly like policies/terms —
      an admin's edits and any custom roles they add survive navigation for the rest of the demo
      session (see Admin Configuration). PAS.ROLES is a live snapshot of that store, reassigned on
      every load/save so every existing call site that reads PAS.ROLES[key] — the role-switcher
@@ -1928,7 +1973,7 @@ var CLAIMS_BY_ID = {
   PAS.NAV.forEach(function (g) { g.items.forEach(function (it) { ALL_NAV_KEYS.push(it[0]); }); });
   var OPS_DESK_KEYS = ["endorsement-desk", "cancellation-desk", "reinstatement-desk", "renewal-desk", "servicing-desk", "transfer-desk"];
   /* Decision desks belong to those who decide: the MGA and the reinsurer see them, a broker does not. */
-  var BROKER_NAV = ALL_NAV_KEYS.filter(function (k) { return OPS_DESK_KEYS.concat(["approvals", "terms", "admin-config"]).indexOf(k) === -1; });
+  var BROKER_NAV = ALL_NAV_KEYS.filter(function (k) { return OPS_DESK_KEYS.concat(["approvals", "terms", "admin-config"]).indexOf(k) === -1; }).concat(["import-quote"]);
   var MGA_NAV = ALL_NAV_KEYS.filter(function (k) { return ["approvals", "terms", "admin-config"].indexOf(k) === -1; });
 
   var DEFAULT_ROLES = {
@@ -1964,7 +2009,7 @@ var CLAIMS_BY_ID = {
     },
   };
 
-  var ROLES_KEY = "pas.rolesConfig.v2";
+  var ROLES_KEY = "pas.rolesConfig.v3";
   function loadRolesConfig() {
     var raw;
     try { raw = sessionStorage.getItem(ROLES_KEY); } catch (e) { raw = null; }
@@ -2077,13 +2122,14 @@ var CLAIMS_BY_ID = {
   /* ================= persistence ================= */
   var STORAGE_KEY = "pas.policies.v1";
 
+  function withMarketType(list) { list.forEach(function (p) { if (!p.marketType) p.marketType = PAS.marketTypeOf(p); }); return list; }
   function loadPolicies() {
     var raw;
     try { raw = sessionStorage.getItem(STORAGE_KEY); } catch (e) { raw = null; }
     if (raw) {
-      try { return JSON.parse(raw); } catch (e) { /* fall through to reseed */ }
+      try { return withMarketType(JSON.parse(raw)); } catch (e) { /* fall through to reseed */ }
     }
-    var seeded = seedPolicies();
+    var seeded = withMarketType(seedPolicies());
     savePolicies(seeded);
     return seeded;
   }

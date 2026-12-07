@@ -516,6 +516,8 @@ table.data-table tr.has-row-click:focus-visible { background: var(--color-brand-
 .empty-state-desc { font-size: 14px; color: var(--color-muted); max-width: 280px; line-height: 1.5; }
 .empty-state .btn { margin-top: 4px; }
 .cell-id { font-family: var(--mono); font-size: 11.5px; color: var(--color-ink-secondary); }
+.cell-id[data-market]::after { content: attr(data-market); display: block; width: max-content; margin-top: 3px; padding: 1px 6px; border-radius: 999px; font-family: var(--font-sans, inherit); font-size: 9.5px; font-weight: 700; background: var(--color-panel-alt); color: var(--color-muted); }
+.cell-id[data-market="Non-admitted"]::after { background: var(--color-brand-light); color: var(--color-brand-dark); }
 .cell-name { font-weight: 700; }
 .cell-open { display: inline-flex; align-items: center; gap: 4px; color: var(--color-link); font-size: 12px; font-weight: 700; }
 

@@ -175,8 +175,8 @@
     }
     if (rec.charge_earning.length) {
       body.push(rBlock("Fees and taxes earned", "Refundable charges earn like premium; non-refundable ones are earned in full at issue.", ui.dataTable({
-        columns: ["Month", "Charge", "Earned", "Unearned", "Refundable if cancelled"],
-        rows: rec.charge_earning.map(function (r) { return [r.fiscal_period_id.replace(/^FP-/, ""), r.charge_name, rMoney(r.earned_amount), rMoney(r.unearned_amount), rMoney(r.refundable_amount)]; }),
+        columns: ["Month", "Charge", "Earned", "Unearned", "Refundable if cancelled", "Computed"],
+        rows: rec.charge_earning.map(function (r) { return [r.fiscal_period_id.replace(/^FP-/, ""), r.charge_name, rMoney(r.earned_amount), rMoney(r.unearned_amount), rMoney(r.refundable_amount), rWhen(r.computed_at)]; }),
       }), "policy_charge_earning"));
     }
     var split = ui.h("div", { class: "mt-18" });
@@ -342,7 +342,7 @@
           rows: line.coverages.map(function (c) { return [c.coverage_name, rMoney(c.annual_premium), total ? Math.round(c.annual_premium / total * 100) + "%" : "—", rLimitText(c.limit_json, "limit"), rLimitText(c.deductible_json, "deductible"), rInsures(c.risks, rec.risk_schedule)]; }),
           emptyText: "This product has no coverage split.", wrapCells: true,
         }));
-        covWrap.appendChild(ui.h("div", { class: "field-hint mt-13" }, line.lob_name + " · " + PAS.money(line.annual_premium) + " a year"));
+        covWrap.appendChild(ui.h("div", { class: "field-hint mt-13" }, line.lob_name + " · " + PAS.money(line.annual_premium) + " a year · " + rWord(line.status)));
       });
     } else {
       covWrap.appendChild(ui.h("div", { class: "faint-note" }, [document.createTextNode("No cover in force yet. "), goLink("See the quoted cover", tabHref(policy.id, "quote") + "#pas-quote_coverage")]));
@@ -873,15 +873,19 @@
       var actSel = ui.h("select", { class: "field-input select-fixed" });
       [["satisfy", "Mark satisfied"], ["waive", "Waive"], ["breach", "Mark breached"]].forEach(function (a) { actSel.appendChild(ui.h("option", { value: a[0] }, a[1])); });
       var noteInput = ui.h("input", { class: "field-input", placeholder: "Evidence or reason (required)" });
+      var docSel = ui.h("select", { class: "field-input select-fixed" });
+      docSel.appendChild(ui.h("option", { value: "" }, "None"));
+      (policy.documents || []).forEach(function (d) { docSel.appendChild(ui.h("option", { value: d.id }, d.name)); });
       var actBtn = ui.h("button", { class: "btn", type: "button" }, "Apply");
       actBtn.addEventListener("click", function () {
         var fn = actSel.value === "satisfy" ? PAS.satisfyPolicyCondition : actSel.value === "waive" ? PAS.waivePolicyCondition : PAS.breachPolicyCondition;
-        result(fn(policy.id, condSel.value, noteInput.value));
+        result(fn(policy.id, condSel.value, noteInput.value, docSel.value || null));
       });
       var actRow = ui.h("div", { class: "mt-13", style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
       actRow.appendChild(ui.field({ label: "Open condition" }, condSel));
       actRow.appendChild(ui.field({ label: "Action" }, actSel));
       actRow.appendChild(ui.field({ label: "Evidence or reason" }, noteInput));
+      actRow.appendChild(ui.field({ label: "Evidence document" }, docSel));
       actRow.appendChild(actBtn);
       wrap.appendChild(actRow);
     }
@@ -948,6 +952,7 @@
       ["Effective", rDate(t.effective_date)],
       ["Recorded on", rDate(t.transaction_date)],
       ["Status", rStatus(t.status)],
+      t.premiums.length || t.cancellation || t.reinstatement || t.premium_audit ? ["Currency", ((t.premiums[0] || t.cancellation || t.reinstatement || t.premium_audit) || {}).currency_code, "The currency every amount on this transaction is held in."] : null,
       t.is_out_of_sequence ? ["Out of sequence", "Yes", "Effective before later changes, so it replaced the versions after it."] : null,
       t.supersedes_transaction_id ? ["Replaces", rId(t.supersedes_transaction_id)] : null,
       t.bind_request_id ? ["Bind request", rId(t.bind_request_id)] : null,
@@ -1011,11 +1016,11 @@
   function recConditions(rec, policy, rerender) {
     var body = [rAnchor("policy_condition")];
     body.push(ui.dataTable({
-      columns: ["Condition", "Type", "Due", "If not met", "Applies to", "Status", "Evidence or waiver", "By", "When"],
+      columns: ["Condition", "Type", "Due", "If not met", "Applies to", "Status", "Evidence or waiver", "Evidence document", "Approval", "By", "When"],
       rows: rec.conditions.map(function (c) {
         var scope = c.scopes.length ? c.scopes.map(function (s) { return s.policy_coverage_id || s.risk_object_id || s.risk_schedule_id; }).join(", ") : "Whole policy";
         return [c.condition_text + (c.source_quote_condition_id ? " (from the quote)" : ""), rWord(c.condition_type), rDate(c.due_date), rWord(c.consequence), scope, rStatus(c.status),
-          c.waiver_reason || c.evidence || "—", c.waived_by || c.verified_by || c.created_by || "—", rDate(c.satisfied_at || c.waived_at || c.created_at)];
+          c.waiver_reason || c.evidence || "—", rId(c.evidence_entity_id), rId(c.approval_request_id), c.waived_by || c.verified_by || c.created_by || "—", rDate(c.satisfied_at || c.waived_at || c.created_at)];
       }),
       emptyText: "No conditions on this policy.", wrapCells: true,
     }));
@@ -1132,6 +1137,8 @@
         ["Aggregate limit", b.limit_amount == null ? "Not stated as an amount" : PAS.money(b.limit_amount), rWord(b.limit_type) + ", " + rWord(b.limit_basis).toLowerCase() + "."],
         ["Paid against it", PAS.money(b.paid_against)],
         ["Available", b.available == null ? "—" : PAS.money(b.available)],
+        ["Status", rStatus(b.status)],
+        ["In force", rDate(b.effective_from) + " → " + rDate(b.effective_to)],
         ["Applies to", b.coverages.length ? b.coverages.map(function (c) { return c.coverage_name; }).join(", ") : "Every coverage"],
         ["Reinstatements allowed", String(b.reinstatements_allowed)],
         ["Recoveries restore the limit", rWord(b.recoveries_restore_limit), "Whether money recovered after a claim (salvage, subrogation) is added back to the limit."],
@@ -1149,14 +1156,16 @@
       renewal.push(rKvs([
         ["Renewal case", ui.h("span", { style: { display: "inline-flex", gap: "9px", alignItems: "center" } }, [rId(c.renewal_case_id), rStatus(c.status)])],
         ["New term", c.renewal_policy_term_id ? goLink(c.renewal_policy_term_id, tabHref(policy.id, "terms", "&term=" + (term.term_no + 1))) : "Not yet"],
+        ["Assigned to", c.assigned_to || "—"],
+        ["Opened by", c.created_by_job_run_id ? rId(c.created_by_job_run_id) : "A user", "The job run that opened the case, when it was not opened by hand."],
         ["Offer due", rDate(c.target_offer_date)], ["Non-renewal notice due", rDate(c.nonrenewal_notice_due_date)],
         ["Proposed product", rId(c.proposed_product_version_id)], ["Proposed risk", rId(c.proposed_risk_version_id)],
         ["Renewal quote", goLink(c.renewal_quote_id, PAS.recordsHref(policy.id, "quote"))],
         ["Ledger row", goLink("Open", PAS.recordsHref(policy.id, "policy_transaction", c.ledger_transaction_id))],
       ]));
       renewal.push(ui.dataTable({
-        columns: ["Decision", "Reason", "By", "When", "Notice"],
-        rows: c.decisions.map(function (d) { return [rWord(d.decision_type), d.reason || "—", d.decided_by || "—", rDate(d.decided_at), d.notice_document_id ? rId(d.notice_document_id) : "—"]; }),
+        columns: ["Decision", "Reason", "Detail", "By", "When", "Notice"],
+        rows: c.decisions.map(function (d) { return [rWord(d.decision_type), rWord(d.reason_code), d.reason_text || "—", d.decided_by || "—", rDate(d.decided_at), d.notice_document_id ? rId(d.notice_document_id) : "—"]; }),
         emptyText: "No decision yet.", wrapCells: true,
       }));
     });

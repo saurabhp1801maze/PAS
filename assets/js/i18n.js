@@ -18,7 +18,7 @@
       "nav.carriers": "Reinsurer", "nav.customers": "Customers", "nav.workbench": "Audit logs",
       "nav.domain-model": "Domain model", "nav.data-model": "Data model",
       "nav.api-reference": "API reference", "nav.architecture": "Architecture",
-      "nav.integration-hub": "PAS integration hub", "nav.admin-config": "Admin Configuration",
+      "nav.admin-config": "Admin Configuration",
 
       "action.approve": "Approve", "action.decline": "Decline", "action.escalate": "Escalate",
       "action.requestInfo": "Request more information", "action.cancel": "Cancel",

@@ -471,26 +471,6 @@
   /* =============================================================================
      SECTION D — Issue & bind handoff
      ============================================================================= */
-  PAS.receiveBoundPolicy = function (data) {
-    var policies = PAS.getPolicies();
-    var id = data.id || uid("SUB");
-    var policy = PAS.ensurePolicyStructure({
-      id: id, holder: data.holder, product: data.product, status: "Bound",
-      effectiveDate: data.effectiveDate || todayISO(), expirationDate: data.expirationDate || addYears(todayISO(), 1),
-      premium: data.premium, producer: data.producer || "Direct", state: data.state || "Illinois",
-      marketType: data.marketType || "Admitted",
-      sumInsured: data.sumInsured || "—", carrier: data.carrier || PAS.CARRIERS[0],
-      binder: { number: uid("BN"), boundOn: todayISO(), expiryDate: addDays(todayISO(), 30), subjectivities: data.subjectivities || [{ label: "Signed proposal form", met: false }] },
-      documents: [], history: [{ id: uid("TXN"), seq: 1, date: todayISO(), recordedAt: new Date().toISOString(), status: "Completed", user: "UW Module", type: "Bind", title: "Bound by underwriting module", detail: "Received from external UW module via PAS inbound API.", meta: { source: "underwriting-module" } }],
-      risk: {}, claims: [],
-    });
-    policy = PAS.withBinderDoc(policy);
-    policies.push(policy);
-    PAS._savePolicies(policies);
-    PAS.appendAuditLog({ action: "inbound.bind", policyId: id, detail: "Bound policy received from UW module" });
-    return policy;
-  };
-
   /* Imports a rating-engine quote payload (the { quote, coverages, eligibility, adapter } shape
      produced upstream — see Import quote page) and mints a brand-new, immediately-Active policy
      from it. `extra` carries the fields a rating quote can't know on its own: who the insured is
@@ -871,13 +851,6 @@
     return result;
   };
 
-  PAS.queryPolicyApi = function (policyId) {
-    var p = PAS.getPolicy(policyId);
-    if (!p) return { status: 404 };
-    PAS.ensurePolicyStructure(p);
-    return { status: 200, etag: PAS.getPolicyEtag(policyId), policy: { id: p.id, holder: p.holder, status: p.status, premium: p.premium, effectiveDate: p.effectiveDate, expirationDate: p.expirationDate, termNumber: p.termNumber } };
-  };
-
   /* =============================================================================
      SECTION K — PAS admin security & audit
      ============================================================================= */
@@ -968,13 +941,12 @@
     // if (deskGroup && !deskGroup.items.some(function (it) { return it[0] === "advanced-desk"; })) {
     //   deskGroup.items.push(["advanced-desk", "Advanced PAS", "layers", "advanced-admin.html"]);
     // }
-    /* Integration section: pages stay reachable directly at integration-hub.html /
-       import-quote.html — PAGE_META/PAGE_APIS below stay wired regardless of nav visibility. */
+    /* Integration section: import-quote.html. */
     if (!PAS.NAV.some(function (g) { return g.label === "Integration"; })) {
       /* Inserted before "Admin" (if present) rather than pushed to the very end, so Admin
          Configuration stays the last thing in the sidebar regardless of what else this file
          appends to PAS.NAV. */
-      var integrationGroup = { label: "Integration", items: [["integration-hub", "PAS integration hub", "braces", "integration-hub.html"]] };
+      var integrationGroup = { label: "Integration", items: [] };
       var adminIdx = PAS.NAV.findIndex(function (g) { return g.label === "Admin"; });
       if (adminIdx === -1) PAS.NAV.push(integrationGroup);
       else PAS.NAV.splice(adminIdx, 0, integrationGroup);
@@ -986,12 +958,10 @@
   }
   PAS.PAGE_META["advanced-desk"] = { nav: "advanced-desk", title: "Decision desks / Advanced PAS" };
   PAS.PAGE_META["advanced-detail"] = { nav: "advanced-desk", title: "Decision desks / Advanced PAS" };
-  PAS.PAGE_META["integration-hub"] = { nav: "integration-hub", title: "Integration / PAS hub" };
   PAS.PAGE_META["import-quote"] = { nav: "import-quote", title: "Integration / Import quote" };
   PAS.PAGE_META["invoice"] = { nav: "registry", title: "Records / Invoice" };
   PAS.PAGE_META["policy-document"] = { nav: "registry", title: "Records / Policy document" };
   PAS.PAGE_APIS["advanced-desk"] = [["GET", "/api/v1/advanced-transactions", "Advanced PAS transaction queue"], ["POST", "/api/v1/policies/{id}/rewrites", "Rewrite policy"]];
-  PAS.PAGE_APIS["integration-hub"] = [["GET", "/api/v1/policies/{id}", "Policy query with ETag"], ["POST", "/api/v1/inbound/bind", "Receive bound policy from UW module"]];
   PAS.PAGE_APIS["import-quote"] = [["POST", "/api/v1/inbound/quote", "Imports a rating-quote payload and creates a policy from it"]];
   PAS.PAGE_APIS["invoice"] = [["POST", "/api/v1/policies/{policyId}/documents", "Renders and stores the invoice document"], ["GET", "/api/v1/policies/{policyId}/invoices/{docId}", "Returns the invoice as JSON — what the Download button saves"], ["POST", "/api/v1/policies/{policyId}/invoices/{docId}/send", "Marks the invoice delivered to Accounts"]];
   PAS.PAGE_APIS["policy-document"] = [["POST", "/api/v1/policies/{policyId}/documents", "Renders and stores the policy document"]];

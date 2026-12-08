@@ -155,7 +155,7 @@ The activity feed in the demo shows: **request → response → event → consum
 | **Decision desks** | Issue, Endorsement, Cancellation, Reinstatement, Renewal, Transfer, Servicing |
 | **Audit logs** | Every policy transaction across the book, read-only (no submission, underwriting, bind or servicing rows) |
 | **Records** | Policy register (PAS-owned) plus Brokers / MGA / Reinsurers / Customers reference screens, each now with its own loss-ratio/commission view for context — the underlying revenue still isn't a PAS-owned number, see below |
-| **Integration hub** | PAS's own API surface as an integration reference; **Import quote** turns a pasted rating-engine quote into a real policy |
+| **Integration** | **Import quote** turns a pasted rating-engine quote into a real policy |
 | **Invoice / Policy document** | Generated per policy from the Documents tab — itemized invoice and full printable policy document |
 | **Reference screens** | Domain model, data model, API contract, architecture (PAS boundaries) |
 

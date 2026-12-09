@@ -368,8 +368,8 @@ if (autoFleet) {
 }
 var withNotices = all.map(function (p) { return P.policyRecord(p); }).find(function (r) { return r.notice_obligations.some(function (n) { return n.trigger_type === "cancellation"; }); });
 check("insurer cancellations owe notices, due the notice days before the cancellation date", !!withNotices && withNotices.notice_obligations.filter(function (n) { return n.trigger_type === "cancellation"; }).every(function (n) {
-  var tx = withNotices.transactions.find(function (t) { return t.policy_transaction_id === n.policy_transaction_id; });
-  return tx && tx.cancellation && n.due_date === P.addDays(tx.cancellation.cancellation_effective_date, -n.notice_days) && n.requirement_source && n.recipient_party_id;
+  var tx = withNotices.transactions.find(function (t) { return t.cancellation && t.cancellation.policy_cancellation_id === n.cancellation_id; });
+  return tx && n.notice_due_date === P.addDays(tx.cancellation.cancellation_effective_date, -n.notice_days) && n.requirement_source_type && n.recipient_party_id;
 }));
 
 console.log("\n=== renewal case ===");
@@ -466,7 +466,7 @@ P.decideRenewal(rn3.id, rn3Pend.id, false, null, P.makeAudit("Decline", "Loss ra
 var rn3Dec = decisionOf(P.getPolicy(rn3.id), rn3Pend.id);
 check("by default a decline is the insurer non-renewing", rn3Dec && rn3Dec.decision_type === "nonrenew_by_insurer" && P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).status === "nonrenewed");
 var rn3Notices = P.policyRecord(P.getPolicy(rn3.id)).notice_obligations.filter(function (n) { return n.renewal_case_id === "RNC-" + rn3Pend.id; });
-check("non-renewing owes the insured a notice by the non-renewal notice date", rn3Notices.some(function (n) { return n.trigger_type === "nonrenewal" && n.requirement_source === "statute" && n.due_date === P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).nonrenewalNoticeDue; }));
+check("non-renewing owes the insured a notice by the non-renewal notice date", rn3Notices.some(function (n) { return n.trigger_type === "nonrenewal" && n.requirement_source_type === "statute" && n.notice_due_date === P.renewalCaseOf(P.getPolicy(rn3.id), rn3Pend.id).nonrenewalNoticeDue; }));
 
 console.log("\n=== every screen's shared helpers ===");
 var lp = P.getPolicies().find(function (p) { return p.status === "Active" && p.history.some(function (h) { return h.type === "Issuance"; }); });

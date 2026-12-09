@@ -1111,7 +1111,9 @@
     var rec = ctx.rec;
     var live = rec.terms[rec.terms.length - 1];
     var sel = Number(ctx.sp.get("term")) || (live ? live.term_no : null);
-    var body = [rAnchor("policy_term")];
+    var lookup = ui.h("div", { class: "panel", style: { marginBottom: "14px" } });
+    lookup.appendChild(versionLookup(policy));
+    var body = [lookup, rAnchor("policy_term")];
     var ordered = rec.terms.slice().reverse();
     body.push(ui.dataTable({
       columns: ["Term", "Effective", "Expiration", "Premium", "Status", { label: "Renewed from", what: "The term this one replaced." }, { label: "Renewal", what: "Where this term's renewal stands." }, { label: "Transactions", what: "Ledger rows written during this term. Opens them on the Transactions tab." }, { label: "Versions", what: "Current versions, and ones replaced by later changes." }, ""],
@@ -1133,9 +1135,6 @@
     }));
     var term = rec.terms.find(function (t) { return t.term_no === sel; });
     if (term) body.push(termDetail(policy, rec, term, term === live));
-    var lookup = ui.h("div", { class: "mt-18" });
-    lookup.appendChild(versionLookup(policy));
-    body.push(lookup);
     return section("terms", "Terms & renewals", "Newest term first. Open a term for its versions, limit and renewal.", body);
   }
 

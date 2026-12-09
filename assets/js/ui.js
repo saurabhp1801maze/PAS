@@ -177,11 +177,8 @@
     return pill(init.tone, label, init.icon);
   }
   function cellOpen(label) { return h("span", { class: "cell-open" }, [document.createTextNode(label || "Open"), PAS.icon("arrow-right", { size: 11 })]); }
-  /* A policy number carries its market type under it (CSS, from data-market). */
   function cellId(v) {
     var el = h("span", { class: "cell-id" }, v);
-    var market = PAS.marketTypeById ? PAS.marketTypeById(v) : null;
-    if (market) el.setAttribute("data-market", market);
     return el;
   }
   function cellName(v) { return h("span", { class: "cell-name" }, v); }

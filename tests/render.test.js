@@ -384,17 +384,19 @@ console.log("\n  content spot-checks");
     [
       "Total policies",
       "Active policies",
+      "Policies expiring in",
+      "Pending endorsement requests",
+      "Pending approvals",
+      "Bound, awaiting automatic issuance",
+      "Renewals completed",
+      "Reinstatements completed",
+      "Cancellations completed",
       "Renewed",
-      "Expiring in period",
-      "Endorsement requests",
       "Reinstated",
       "Cancelled",
-      "Pending approvals",
-      "Bound — awaiting issuance",
       "Monthly",
       "Yearly",
       "New business issued",
-      "Cancellation requests",
     ],
   ],
   [
@@ -650,7 +652,7 @@ console.log("\n  dashboard regression checks (F-15, F-16, KPI redesign)");
       "  FAIL  split totals coincide with the old double-counted formula — test is not discriminating",
     );
   }
-  var mPending = txt.match(/Pending approvals(\d+)/);
+  var mPending = txt.match(/Pending approvals[^\d]*(\d+)/);
   if (!mPending) {
     fails++;
     console.log('  FAIL  could not find rendered "Pending approvals" value');
@@ -668,23 +670,23 @@ console.log("\n  dashboard regression checks (F-15, F-16, KPI redesign)");
         pending.length +
         " (excludes Underwriting, matches Pending Approvals exactly)",
     );
-  var mBound = txt.match(/Bound — awaiting issuance(\d+)/);
+  var mBound = txt.match(/Bound, awaiting automatic issuance[^\d]*(\d+)/);
   if (!mBound) {
     fails++;
     console.log(
-      '  FAIL  could not find rendered "Bound — awaiting issuance" value',
+      '  FAIL  could not find rendered "Bound, awaiting automatic issuance" value',
     );
   } else if (Number(mBound[1]) !== bound.length) {
     fails++;
     console.log(
-      "  FAIL  Bound — awaiting issuance renders " +
+      "  FAIL  Bound, awaiting automatic issuance renders " +
         mBound[1] +
         ", expected " +
         bound.length,
     );
   } else
     console.log(
-      "  PASS  Bound — awaiting issuance = " +
+      "  PASS  Bound, awaiting automatic issuance = " +
         bound.length +
         " — its own queue, not folded into Pending approvals, not the old double-counted " +
         oldDoubleCountedTotal,
@@ -697,30 +699,24 @@ console.log("\n  dashboard regression checks (F-15, F-16, KPI redesign)");
      a second row was added above it. */
   var dom = renderDom("dashboard");
   var allKpiRows = dom.querySelectorAll(".kpi-row");
-  var opsRow = Array.prototype.filter.call(allKpiRows, function (r) {
-    return r.classList.contains("wrap");
-  })[0];
-  if (!opsRow) {
+  var opsRows = Array.prototype.filter.call(allKpiRows, function (r) {
+    return r.classList.contains("operations-kpi-row");
+  });
+  var opsCounts = opsRows.map(function (r) {
+    return r.querySelectorAll(".kpi-card").length;
+  });
+  if (opsRows.length !== 2 || opsCounts.join(",") !== "6,3") {
     fails++;
     console.log(
-      '  FAIL  no KPI row carries the 4-per-row "wrap" layout class (found ' +
-        allKpiRows.length +
-        " rows)",
+      "  FAIL  expected two Operations KPI rows with 6 and 3 cards (current position, completed in period), found " +
+        opsRows.length +
+        " rows with " +
+        opsCounts.join(",") +
+        " cards",
     );
   } else
     console.log(
-      '  PASS  the Operations KPI row uses the fixed 4-per-row grid (".kpi-row.wrap")',
-    );
-  var opsCards = opsRow ? opsRow.querySelectorAll(".kpi-card") : [];
-  if (opsCards.length !== 9) {
-    fails++;
-    console.log(
-      "  FAIL  expected exactly 9 Operations KPI cards, found " +
-        opsCards.length,
-    );
-  } else
-    console.log(
-      "  PASS  exactly 9 Operations KPI cards render (2 full rows of 4 plus a trailing card)",
+      "  PASS  the Operations section has its two KPI rows: 6 current-position cards and 3 completed-in-period cards",
     );
   /* Left panel: a bar chart. Default period is "All history" (period="all"), which buckets by
      the trailing 6 CALENDAR YEARS (see bucketData's trailingYears(6, ...) branch for "all") rather
@@ -784,20 +780,11 @@ console.log("\n  dashboard regression checks (F-15, F-16, KPI redesign)");
      dropdown for real — selecting an option and re-reading the rendered rows — so they cover the
      switching itself, which the old three-fixed-panels version could not. */
   var panels = dom.querySelectorAll(".panel");
-  var queuePanel = null,
-    topPanel = null;
+  var topPanel = null;
   panels.forEach(function (p) {
-    var t = p.querySelector(".panel-title").textContent;
-    if (t.indexOf("Open work queues") === 0) queuePanel = p;
-    if (t.indexOf("Portfolio concentration") === 0) topPanel = p;
+    var t = p.querySelector(".panel-title");
+    if (t && t.textContent.indexOf("Portfolio concentration") === 0) topPanel = p;
   });
-  if (!queuePanel) {
-    fails++;
-    console.log(
-      '  FAIL  no "Open work queues" panel found — the four desk queues should be consolidated into one',
-    );
-    return;
-  }
   if (!topPanel) {
     fails++;
     console.log(
@@ -805,147 +792,11 @@ console.log("\n  dashboard regression checks (F-15, F-16, KPI redesign)");
     );
     return;
   }
-
-  var queueSelect = queuePanel.querySelector("select");
-  var queueOptions = queueSelect
-    ? queueSelect.querySelectorAll("option").map(function (o) {
-        return o.textContent;
-      })
-    : [];
-  [
-    "Renewal pipeline",
-    "Cancellation requests",
-    "Reinstatement requests",
-    "Endorsement requests",
-  ].forEach(function (label) {
-    if (queueOptions.indexOf(label) === -1) {
-      fails++;
-      console.log('  FAIL  work-queue dropdown is missing "' + label + '"');
-    }
-  });
-  console.log(
-    "  PASS  one work-queue panel offering all four desks (" +
-      queueOptions.join(", ") +
-      ") — reinstatement included, which had no card of its own before",
-  );
-
-  /* Renewal is the default queue: capped at 5, most-urgent-first, with a "View more" link only
-     when the real list is longer than the cap. */
-  var activeCount = policies.filter(function (p) {
-    return p.status === "Active";
-  }).length;
-  var renewalRows = queuePanel.querySelectorAll(".queue-item").length;
-  if (renewalRows > 5) {
+  /* The "Open work queues" panel is switched off on the dashboard: the desks carry those queues. */
+  if (dom.textContent.indexOf("Open work queues") !== -1) {
     fails++;
-    console.log(
-      "  FAIL  Renewal pipeline shows " +
-        renewalRows +
-        " rows, expected at most 5",
-    );
-  } else if (activeCount > 5 && renewalRows !== 5) {
-    fails++;
-    console.log(
-      "  FAIL  Renewal pipeline has " +
-        activeCount +
-        " active policies but shows only " +
-        renewalRows +
-        ", expected the full cap of 5",
-    );
-  } else if (
-    activeCount > 5 &&
-    queuePanel.textContent.indexOf("View more") === -1
-  ) {
-    fails++;
-    console.log(
-      '  FAIL  Renewal pipeline exceeds the cap but is missing its "View more" link',
-    );
-  } else
-    console.log(
-      "  PASS  Renewal pipeline (the default queue) capped at " +
-        renewalRows +
-        " rows of " +
-        activeCount +
-        " active policies, with a View more link",
-    );
-
-  /* Switch the dropdown to Cancellation for real, then verify the rows genuinely changed to the
-     open cancellation requests, ranked by their live refund quote — the same cancelQuote the
-     Cancellation desk itself shows for these same rows, so the two screens cannot disagree. */
-  var pendingCx = PAS.pendingOf(policies, "Cancellation")
-    .map(function (t) {
-      var meta = t.h.meta || {};
-      var reason = meta.reason || "Insured Request";
-      var initiatedBy = meta.initiatedBy || "Insured";
-      var effDate = t.h.date || PAS.todayISO();
-      return Math.round(
-        PAS.cancelQuote(t.p, reason, initiatedBy, effDate).refund,
-      );
-    })
-    .sort(function (a, b) {
-      return b - a;
-    });
-
-  setValue(queueSelect, "cancellation");
-  var cancelRows = queuePanel.querySelectorAll(".queue-item").length;
-  var expectedCancelRows = Math.min(pendingCx.length, 5);
-  if (cancelRows !== expectedCancelRows) {
-    fails++;
-    console.log(
-      "  FAIL  after switching to Cancellation the panel shows " +
-        cancelRows +
-        " rows, expected " +
-        expectedCancelRows +
-        " (min of the book's " +
-        pendingCx.length +
-        " open requests and the cap of 5)",
-    );
-  } else
-    console.log(
-      "  PASS  switching the dropdown to Cancellation genuinely re-renders the panel — " +
-        cancelRows +
-        " of " +
-        pendingCx.length +
-        " open requests, ranked by refund",
-    );
-  if (pendingCx.length > 0) {
-    var topRefundText = PAS.money(pendingCx[0]);
-    if (queuePanel.textContent.indexOf(topRefundText) === -1) {
-      fails++;
-      console.log(
-        '  FAIL  cancellation queue missing its top-ranked real refund amount "' +
-          topRefundText +
-          '"',
-      );
-    } else
-      console.log(
-        "  PASS  top-ranked cancellation request shows its real refund amount (" +
-          topRefundText +
-          ")",
-      );
-  }
-
-  /* Reinstatement is the queue that did not exist before — it must show the book's real pending
-     reinstatement requests, not an empty placeholder. */
-  setValue(queueSelect, "reinstatement");
-  var realReinstatements = PAS.pendingOf(policies, "Reinstatement").length;
-  var reRows = queuePanel.querySelectorAll(".queue-item").length;
-  if (reRows !== Math.min(realReinstatements, 5)) {
-    fails++;
-    console.log(
-      "  FAIL  reinstatement queue shows " +
-        reRows +
-        " rows, expected " +
-        Math.min(realReinstatements, 5) +
-        " (book has " +
-        realReinstatements +
-        " pending)",
-    );
-  } else
-    console.log(
-      "  PASS  the new Reinstatement queue shows the book's " +
-        realReinstatements +
-        " real pending request(s)",
-    );
+    console.log('  FAIL  the dashboard shows "Open work queues" but it is switched off');
+  } else console.log("  PASS  the dashboard does not show the switched-off work-queue panel");
 
   /* Top performers switches dimension the same way — Broker, MGA and Reinsurer, the three real
      distribution-chain fields a policy carries. No Underwriter option here (product decision:
@@ -1366,14 +1217,12 @@ console.log(
   var txt = renderText("dashboard");
 
   [
-    "Financial performance",
-    "Written premium",
+    "Annual premium",
     "Earned premium",
-    "Net commission revenue",
+    "Net commission",
     "Loss ratio",
     "Combined ratio",
-    "How earned premium becomes the underwriting result",
-    "Underwriting performance by segment",
+    "Performance by segment",
   ].forEach(function (n) {
     if (txt.indexOf(n) === -1) {
       fails++;
@@ -1416,8 +1265,8 @@ console.log(
 
   var verdict =
     f.combinedRatio < 1
-      ? "making an underwriting profit"
-      : "losing money on underwriting";
+      ? "positive carrier underwriting result"
+      : "carrier underwriting loss";
   if (txt.indexOf(verdict) === -1) {
     fails++;
     console.log(
@@ -1500,7 +1349,7 @@ console.log(
 
   var dashTxt = renderText("dashboard");
   [
-    "Lifetime loss ratio by product",
+    "Lifetime loss ratio by line of business",
     "Lifetime loss ratio by state",
     "Claim details",
   ].forEach(function (needle) {
@@ -1682,7 +1531,7 @@ console.log(
 );
 (function () {
   var underwriterTxt = renderText("dashboard", "", null);
-  ["Portfolio Dashboard", "Renewal pipeline", "Cancellation requests"].forEach(
+  ["Portfolio Dashboard", "Current position and workload", "Cancellations completed"].forEach(
     function (needle) {
       if (underwriterTxt.indexOf(needle) === -1) {
         fails++;
@@ -5549,7 +5398,6 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     "Term 2",
     "Reserve and payment ledger",
     "Opening reserve",
-    "Seed data",
     "Update a claim",
     "Record payment",
   ].forEach(function (needle) {
@@ -5619,8 +5467,8 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
     [
       "quote",
       "",
-      ["Quote versions", "Quoted cover", "Subjectivities", "Bind request"],
-      ["Status history", "Coverage breakdown"],
+      ["Coverage breakdown"],
+      ["Quote versions", "Quote & bind", "Bind request"],
     ],
     [
       "documents",

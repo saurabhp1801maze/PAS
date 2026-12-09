@@ -118,7 +118,7 @@
     stateSelect.value = stf;
     filters.appendChild(stateSelect);
     var marketSelect = ui.h("select", { class: "register-select", title: "Market type", "aria-label": "Filter by market type" });
-    ["All"].concat(PAS.MARKET_TYPES).forEach(function (m) { marketSelect.appendChild(ui.h("option", { value: m }, m === "All" ? "Admitted and non-admitted" : m)); });
+    ["All"].concat(PAS.MARKET_TYPES).forEach(function (m) { marketSelect.appendChild(ui.h("option", { value: m }, m === "All" ? "All market types" : m)); });
     marketSelect.value = mf;
     filters.appendChild(marketSelect);
     toolbar.appendChild(filters);

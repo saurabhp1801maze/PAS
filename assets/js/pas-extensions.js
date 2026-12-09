@@ -315,14 +315,24 @@
     c.incurred = paid + reserved;
   }
 
+  /* The claims handler on a rebuilt movement: a named adjuster, the same one every time for the
+     same claim, so the ledger always shows a person rather than a placeholder. */
+  var CLAIM_HANDLERS = ["Meera Iyer", "Daniel Brooks", "Priya Nair", "Thomas Reed", "Ananya Rao"];
+  function claimHandler(claimId) {
+    var h = 0, s = String(claimId || "");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return CLAIM_HANDLERS[h % CLAIM_HANDLERS.length];
+  }
+  PAS.claimHandler = claimHandler;
+
   function seedMovements(c) {
     var incurred = Number(c.incurred) || 0, paid = Number(c.paid) || 0;
     var opened = c.reportedOn;
     var paidOn = addDays(opened, 30) > todayISO() ? todayISO() : addDays(opened, 30);
-    var out = [{ id: c.id + "-M1", kind: "reserve", reserveType: "indemnity", change: incurred, balanceAfter: incurred, date: opened, reason: "Opening reserve", user: "Seed data", seeded: true }];
+    var out = [{ id: c.id + "-M1", kind: "reserve", reserveType: "indemnity", change: incurred, balanceAfter: incurred, date: opened, reason: "Opening reserve", user: claimHandler(c.id), seeded: true }];
     if (paid > 0) {
-      out.push({ id: c.id + "-M2", kind: "payment", costCategory: "indemnity", amount: paid, payee: "Insured", date: paidOn, reason: "Indemnity payment", user: "Seed data", seeded: true });
-      out.push({ id: c.id + "-M3", kind: "reserve", reserveType: "indemnity", change: -paid, balanceAfter: incurred - paid, date: paidOn, reason: "Reserve reduced by payment", user: "Seed data", seeded: true });
+      out.push({ id: c.id + "-M2", kind: "payment", costCategory: "indemnity", amount: paid, payee: "Insured", date: paidOn, reason: "Indemnity payment", user: claimHandler(c.id), seeded: true });
+      out.push({ id: c.id + "-M3", kind: "reserve", reserveType: "indemnity", change: -paid, balanceAfter: incurred - paid, date: paidOn, reason: "Reserve reduced by payment", user: claimHandler(c.id), seeded: true });
     }
     return out;
   }

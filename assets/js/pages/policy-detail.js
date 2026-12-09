@@ -826,14 +826,15 @@
      one record at a time, never as raw tables. Also: the two-date version lookup the version
      history supports, and the post-bind conditions form. */
   function versionLookup(policy) {
-    var wrap = ui.h("div", { class: "mb-10" });
+    var wrap = ui.h("div", {});
     wrap.appendChild(ui.tipLabel({ text: "What was in force?", what: "Finds the policy version covering a date.", why: "Leave 'As known on' empty for the record as it stands now. Set it to an earlier date to see what the system said then, before any later backdated change.", className: "label-11 block mb-9" }));
     var onInput = ui.h("input", { class: "field-input", type: "date", value: PAS.todayISO() });
     var knownInput = ui.h("input", { class: "field-input", type: "date" });
-    var out = ui.h("div", { class: "mt-13" });
-    var btn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Look up");
+    var out = ui.h("div", {});
+    var btn = ui.h("button", { class: "btn tone-primary", type: "button", style: { height: "38px" } }, "Look up");
     function show() {
       out.innerHTML = "";
+      out.style.marginTop = "13px";
       if (!onInput.value) { out.appendChild(ui.h("div", { class: "field-hint" }, "Choose a cover date.")); return; }
       var v = PAS.versionAt(policy, onInput.value, knownInput.value || null);
       if (!v) {
@@ -851,8 +852,10 @@
     }
     btn.addEventListener("click", show);
     var row = ui.h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
-    row.appendChild(ui.field({ label: "Cover on" }, onInput));
-    row.appendChild(ui.field({ label: "As known on (optional)" }, knownInput));
+    var coverField = ui.field({ label: "Cover on" }, onInput), knownField = ui.field({ label: "As known on (optional)" }, knownInput);
+    coverField.style.marginBottom = knownField.style.marginBottom = "0";
+    row.appendChild(coverField);
+    row.appendChild(knownField);
     row.appendChild(btn);
     wrap.appendChild(row);
     wrap.appendChild(out);

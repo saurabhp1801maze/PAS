@@ -1,4 +1,4 @@
-/* The PAS schema of the Veridex One L3 v4.25 ERD — Module 9 (Quote & bind), Module 10 (Policy
+/* The PAS schema of the Veridex One L3 v4.25 ERD — Module 10 (Policy
    administration) and Module 27 (Renewal) — on top of the prototype's policy record.
    PAS.policyRecord(p) returns one policy nested the way the ERD nests it; screens read that.
 
@@ -1308,16 +1308,6 @@
     ["policy_notice_obligation", "Module 10", "Derived", OWN.concat(["notice_obligation_id", "trigger_type", "cancellation_id", "renewal_decision_id", "policy_transaction_id", "recipient_party_id", "certificate_holder_id", "additional_interest_id", "requirement_source_type", "requirement_source_id", "notice_days", "notice_due_date", "is_mandatory", "communication_id", "communication_recipient_id", "status", "dispatched_at", "delivered_at", "waiver_reason", "waiver_approval_request_id"]), function (r) { return r.notice_obligations; }],
     ["policy_filing_action", "Module 10", "Derived", OWN.concat(["filing_action_id", "policy_transaction_id", "renewal_decision_id", "affected_filing_submission_id", "action_filing_submission_id", "action_type", "is_mandatory", "required_by_date", "status", "submitted_at", "resolved_at", "last_status_event_id", "waiver_reason", "waiver_approval_request_id"]), function (r) { return r.filing_actions; }],
     ["policy_additional_interest", "Module 10", "Derived", OWN.concat(["additional_interest_id", "policy_version_id", "party_id", "interest_type", "risk_object_id", "loan_reference", "notice_required", "notice_days", "form_version_id", "effective_from", "effective_to"]), function (r) { return r.additional_interests; }],
-    ["quote", "Module 9", "Derived", OWN.concat(["quote_id", "quote_no", "quote_type", "renewal_case_id", "carrier_party_id", "status"]), function (r) { return r.quotes; }],
-    ["quote_version", "Module 9", "Derived", OWN.concat(["quote_version_id", "quote_id", "version_no", "effective_date", "expiration_date", "total_premium", "total_charges", "rating_version", "calculation_context_hash", "valid_until", "status"]), function (r) { return flat(r.quotes, "versions"); }],
-    ["quote_line", "Module 9", "Derived", OWN.concat(["quote_line_id", "quote_version_id", "product_component_id", "lob_code", "line_premium", "currency"]), function (r) { return flat(flat(r.quotes, "versions"), "lines"); }],
-    ["quote_coverage", "Module 9", "Derived", OWN.concat(["quote_coverage_id", "quote_line_id", "product_coverage_id", "limit_json", "deductible_json", "terms_json", "premium", "currency"]), function (r) { return flat(flat(flat(r.quotes, "versions"), "lines"), "coverages"); }],
-    ["quote_coverage_risk", "Module 9", "Derived", OWN.concat(["quote_coverage_risk_id", "quote_coverage_id", "risk_object_id", "risk_schedule_id", "object_premium", "currency"]), function (r) { return flat(flat(flat(flat(r.quotes, "versions"), "lines"), "coverages"), "risks"); }],
-    ["quote_charge", "Module 9", "Derived", OWN.concat(["quote_charge_id", "quote_version_id", "charge_type", "jurisdiction", "payable_to_party_id", "amount", "is_refundable", "currency"]), function (r) { return flat(flat(r.quotes, "versions"), "charges"); }],
-    ["quote_form", "Module 9", "Derived", OWN.concat(["quote_form_id", "quote_version_id", "form_version_id"]), function (r) { return flat(flat(r.quotes, "versions"), "forms"); }],
-    ["quote_condition", "Module 9", "Derived", OWN.concat(["quote_condition_id", "quote_version_id", "condition_type", "condition_code", "condition_text", "requirement_stage", "blocks_bind", "due_date", "commitment_text", "status", "waived_by", "waived_at", "waiver_reason"]), function (r) { return flat(flat(r.quotes, "versions"), "conditions"); }],
-    ["quote_condition_scope", "Module 9", "Derived", OWN.concat(["quote_condition_scope_id", "quote_condition_id", "quote_coverage_id", "risk_object_id", "risk_schedule_id"]), function (r) { return flat(flat(flat(r.quotes, "versions"), "conditions"), "scopes"); }],
-    ["bind_request", "Module 9", "Derived", OWN.concat(["bind_request_id", "quote_version_id", "requested_by_user_id", "requested_at", "effective_date", "authority_check_result", "status"]), function (r) { return r.bind_request ? [r.bind_request] : []; }],
     ["renewal_case", "Module 27", "Derived", OWN.concat(["renewal_case_id", "policy_id", "expiring_policy_term_id", "renewal_policy_term_id", "proposed_product_version_id", "proposed_risk_version_id", "target_offer_date", "nonrenewal_notice_due_date", "status", "created_by_job_run_id", "assigned_to_user_id"]), function (r) { return r.renewal_cases; }],
     ["renewal_decision", "Module 27", "Derived", OWN.concat(["renewal_decision_id", "renewal_case_id", "quote_version_id", "decision_type", "reason_code", "reason_text", "decided_by", "decided_at", "notice_document_id"]), function (r) { return flat(r.renewal_cases, "decisions"); }],
   ];
@@ -1350,7 +1340,6 @@
      to the submission, underwriting, bind and servicing tables. */
   PAS.erdTableOfTxn = function (p, h) {
     if (erdTxnType(p, h)) return "policy_transaction";
-    if (h.type === "Bind") return "bind_request";
     if (h.type === "Underwriting") return "underwriting_case";
     if (h.type === "Submission") return "submission";
     if (h.type === "Renewal") return "renewal_case";
@@ -1429,12 +1418,14 @@
     policy_premium_audit: "transactions", policy_audit_exposure: "transactions", policy_transaction_change: "transactions", policy_transaction_status_history: "transactions",
     policy_transaction_premium: "premium", earned_premium: "premium", policy_charge_earning: "premium",
     policy_form: "documents", policy_notice_obligation: "documents", policy_filing_action: "documents",
-    quote: "quote", quote_version: "quote", quote_line: "quote", quote_coverage: "quote", quote_coverage_risk: "quote", quote_charge: "quote",
-    quote_form: "quote", quote_condition: "quote", quote_condition_scope: "quote", bind_request: "quote",
   };
   PAS.recordsTab = function (table) { return RECORD_TAB[table] || "cover"; };
   /* key, when given, opens one record: a transaction id on Transactions, a term number on Terms. */
+  /* Quoting and binding happen before PAS, so their records have no page here: a reference to one
+     is plain text, not a link. */
+  var NO_PAGE = { quote: 1, quote_version: 1, quote_line: 1, quote_coverage: 1, quote_coverage_risk: 1, quote_charge: 1, quote_form: 1, quote_condition: 1, quote_condition_scope: 1, bind_request: 1 };
   PAS.recordsHref = function (policyId, table, key) {
+    if (NO_PAGE[table]) return "";
     var tab = PAS.recordsTab(table);
     var extra = key == null ? "" : tab === "transactions" ? "&txn=" + encodeURIComponent(key) : tab === "terms" ? "&term=" + encodeURIComponent(key) : "";
     return "policy-detail.html?policy=" + encodeURIComponent(policyId) + "&tab=" + tab + extra + (table ? "#pas-" + table : "");

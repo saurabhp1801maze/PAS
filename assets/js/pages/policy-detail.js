@@ -76,7 +76,7 @@
        repeating it: cover and conditions on Cover; who is on the policy on Parties; every
        transaction (with its full detail one click away) on Transactions; terms, their versions,
        limits and renewals on Terms & renewals; written, earned and paid-away premium on Premium &
-       commission; the quote and bind on Quote & bind; documents and notices owed on Documents. */
+       commission; documents and notices owed on Documents. */
     var tabDefs = [
       ["cover", "Cover"],
       ["parties", "Parties"],
@@ -88,7 +88,6 @@
       ["terms", "Terms & renewals"],
       ["premium", "Premium & commission"],
       ["claims", "Claims & risk"],
-      ["quote", "Quote & bind"],
       ["documents", "Documents & notices"]
     );
 
@@ -101,13 +100,12 @@
       terms: function (p) { return termsSection(p, ctx); },
       premium: function (p) { return premiumSection(p, ctx); },
       claims: function (p) { return claimsSection(p, render); },
-      quote: function (p) { return quoteSection(p, ctx); },
       documents: function (p) { return documentsSection(p, render, ctx); },
     };
     if (fleet) sectionFns.vehicles = function () { return vehiclesSection(fleet); };
     if (importedDrivers) sectionFns.drivers = function () { return driversSection(importedDrivers); };
     /* Older links name tabs that were merged: they land on the tab that now holds that data. */
-    var ALIASES = { activity: "transactions", ledger: "transactions", financial: "premium", distribution: "premium", xref: "cover" };
+    var ALIASES = { activity: "transactions", ledger: "transactions", financial: "premium", distribution: "premium", xref: "cover", quote: "cover" };
     if (tab === "records") tab = PAS.recordsTab(String(location.hash || "").replace(/^#pas-/, ""));
     tab = ALIASES[tab] || tab;
     var activeTab = sectionFns[tab] ? tab : "cover";
@@ -333,8 +331,8 @@
     }
     var body = [panel];
 
-    /* The cover on the version in force today. A policy not issued yet has only quoted cover,
-       which lives on Quote & bind. */
+    /* The cover on the version in force today. A policy not issued yet has no cover in force yet;
+       the quote itself is held outside PAS. */
     var covWrap = ui.h("div", { class: "mt-18" });
     covWrap.appendChild(rAnchor("policy_coverage"));
     covWrap.appendChild(rAnchor("policy_line"));
@@ -352,7 +350,7 @@
         covWrap.appendChild(ui.h("div", { class: "field-hint mt-13" }, line.lob_name + " · " + PAS.money(line.annual_premium) + " a year · " + rWord(line.status)));
       });
     } else {
-      covWrap.appendChild(ui.h("div", { class: "faint-note" }, [document.createTextNode("No cover in force yet. "), goLink("See the quoted cover", tabHref(policy.id, "quote") + "#pas-quote_coverage")]));
+      covWrap.appendChild(ui.h("div", { class: "faint-note" }, [document.createTextNode("No cover in force yet.")]));
     }
     body.push(covWrap);
 
@@ -420,10 +418,10 @@
     pb.appendChild(ui.kv({ k: "Market type", v: PAS.marketTypeOf(policy), what: "Admitted, or non-admitted (surplus lines)." }));
     if (PAS.marketTypeOf(policy) === "Non-admitted") pb.appendChild(ui.callout("warn", PAS.NON_ADMITTED_NOTICE));
     if (policy.binder) {
-      /* The binder's own facts; the subjectivities and the bind request live on Quote & bind. */
+      /* The binder's own facts; the quote itself is held outside PAS. */
       pb.appendChild(ui.tipLabel({ text: "Binder", what: "Provisional cover note — legal evidence of cover until formal issue.", className: "label-11 block mt-13 mb-9" }));
       var br = PAS.bindRequestOf(policy);
-      if (br) pb.appendChild(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(br.bindRequestId, PAS.recordsHref(policy.id, "bind_request"), "Open on Quote & bind"), ui.pill(br.authorityCheckResult === "referred" ? "amber" : "green", br.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "Whether the bind was inside the underwriter's authority or referred." }));
+      if (br) pb.appendChild(ui.kv({ k: "Bind request", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [ui.erdRef(br.bindRequestId, "", "Bind request"), ui.pill(br.authorityCheckResult === "referred" ? "amber" : "green", br.authorityCheckResult === "referred" ? "Referred" : "Within authority")]), what: "Whether the bind was inside the underwriter's authority or referred." }));
       pb.appendChild(ui.kv({ k: "Binder number", v: policy.binder.number, mono: true }));
       pb.appendChild(ui.kv({ k: "Bound on", v: policy.binder.boundOn ? PAS.fmtDate(policy.binder.boundOn) : "—" }));
       pb.appendChild(ui.kv({ k: "Expiry", v: policy.binder.expiryDate || "—", rule: "Issuing after binder expiry is not permitted — the risk must be re-bound." }));
@@ -433,7 +431,6 @@
         var done = subs.filter(function (s) { return s.met || s.waived; }).length;
         pb.appendChild(ui.kv({ k: "Subjectivities", v: ui.h("span", { style: { display: "inline-flex", gap: "9px", alignItems: "center", flexWrap: "wrap" } }, [
           ui.pill(blocking ? "amber" : "green", done + " of " + subs.length + " met or waived" + (blocking ? ", " + blocking + " blocking issue" : "")),
-          goLink("Review", PAS.recordsHref(policy.id, "quote_condition")),
         ]), what: "Conditions on the quote that must be met or waived before issue." }));
       }
     }
@@ -563,7 +560,7 @@
       claims.forEach(function (c) {
         (c.movements || []).forEach(function (m) { moves.push({ c: c, m: m }); });
       });
-      body.push(ui.tipLabel({ text: "Reserve and payment ledger (" + moves.length + ")", what: "Every reserve change and payment, in the order they happened.", why: "Rows are only ever added. Rows marked as seed data were rebuilt from the claim's totals because the original history was not recorded.", className: "label-11 block mt-18 mb-9" }));
+      body.push(ui.tipLabel({ text: "Reserve and payment ledger (" + moves.length + ")", what: "Every reserve change and payment, in the order they happened.", why: "Rows are only ever added. Where the original history was not recorded, rows were rebuilt from the claim's totals and show the claims handler.", className: "label-11 block mt-18 mb-9" }));
       function movementLabel(m) { return m.kind === "payment" ? "Payment to " + m.payee : (m.change >= 0 ? "Reserve raised" : "Reserve reduced"); }
       var ledger = ui.sortableTable({
         storageKey: "pas.claimLedger.columns.v1",
@@ -576,7 +573,7 @@
           { key: "amount", label: "Amount", locked: true, sortValue: function (x) { return x.m.kind === "payment" ? x.m.amount : x.m.change; }, cell: function (x) { return PAS.money(x.m.kind === "payment" ? x.m.amount : x.m.change); } },
           { key: "balance", label: "Reserve after", locked: true, sortValue: function (x) { return x.m.kind === "payment" ? -1 : x.m.balanceAfter; }, cell: function (x) { return x.m.kind === "payment" ? "—" : PAS.money(x.m.balanceAfter); } },
           { key: "reason", label: "Reason", locked: true, sortValue: function (x) { return x.m.reason || ""; }, cell: function (x) { return x.m.reason; } },
-          { key: "by", label: "By", locked: true, sortValue: function (x) { return x.m.user || ""; }, cell: function (x) { return x.m.seeded ? ui.pill("gray", "Seed data") : x.m.user; } },
+          { key: "by", label: "By", locked: true, sortValue: function (x) { return x.m.user === "Seed data" || !x.m.user ? PAS.claimHandler(x.c.id) : x.m.user; }, cell: function (x) { return x.m.seeded || !x.m.user || x.m.user === "Seed data" ? PAS.claimHandler(x.c.id) : x.m.user; } },
         ],
       });
       body.push(ledger.tableWrap);
@@ -1056,54 +1053,6 @@
     return body;
   }
 
-  /* ---- the quote it was bound from, renewal quotes, and the bind ---- */
-  function recQuotes(rec) {
-    var body = [rAnchor("quote")];
-    var nb = rec.quotes[0];
-    var latest = nb.versions[nb.versions.length - 1];
-    body.push(rKvs([
-      ["Quote number", nb.quote_no, null, true],
-      ["Quote", rId(nb.quote_id)],
-      ["Carrier", rRef(nb.carrier_party_id, nb.carrier_name || "—")],
-      ["Status", rStatus(nb.status)],
-      ["Source", nb.source === "imported" ? "Imported from the rating engine" : "Rebuilt from the submission (no quote was imported)"],
-    ]));
-    body.push(rBlock("Quote versions", "Every revision of the offer is a new version; the latest is the one bound. Premium is before fees and taxes.", ui.dataTable({
-      columns: ["Version", "Cover", "Premium", "Fees and taxes", "Rating version", "Calculation fingerprint", "Valid until", "Status", "Why revised"],
-      rows: nb.versions.map(function (v) { return [rId(v.quote_version_id), rDate(v.effective_date) + " → " + rDate(v.expiration_date), rMoney(v.total_premium), rMoney(v.total_charges), v.rating_version || "—", rId(v.calculation_context_hash), rDate(v.valid_until), rStatus(v.status), v.revision_reason || "—"]; }),
-      wrapCells: true,
-    }), "quote_version"));
-    latest.lines.forEach(function (line) {
-      body.push(rBlock("Quoted cover: " + line.lob_name + ", " + PAS.money(line.line_premium), "What version " + latest.version_no + " quoted, coverage by coverage.", ui.dataTable({
-        columns: ["Coverage", "Premium", "Limit", "Deductible", "Insures"],
-        rows: line.coverages.map(function (c) { return [c.coverage_name, rMoney(c.premium), rLimitText(c.limit_json, "limit"), rLimitText(c.deductible_json, "deductible"), rInsures(c.risks, rec.risk_schedule)]; }),
-        emptyText: "No coverage split on this product.", wrapCells: true,
-      }), "quote_coverage"));
-    });
-    if (latest.charges.length) body.push(rBlock("Quoted fees and taxes", "Never mixed into premium.", ui.dataTable({
-      columns: ["Charge", "Type", "Payable to", "Amount", "Refundable"],
-      rows: latest.charges.map(function (ch) { return [ch.charge_name, rWord(ch.charge_type), ch.payable_to_name, rMoney(ch.amount), rWord(ch.is_refundable)]; }),
-    }), "quote_charge"));
-    if (latest.forms.length) body.push(rBlock("Quoted forms", null, rKvs(latest.forms.map(function (f) { return [f.form_name, rId(f.form_version_id)]; }))));
-    body.push(rBlock("Subjectivities", "Conditions on the quote. A pre-bind one blocks issue until met or waived; a post-bind one is carried onto the policy as a condition at issue.", ui.dataTable({
-      columns: ["Subjectivity", "Stage", "Blocks issue", "Due", "Status", "Waived by", "Waiver reason"],
-      rows: latest.conditions.map(function (c) { return [c.condition_text, rWord(c.requirement_stage), rWord(c.blocks_bind), rDate(c.due_date), rStatus(c.status), c.waived_by || "—", c.waiver_reason || "—"]; }),
-      emptyText: "No subjectivities on this quote.", wrapCells: true,
-    }), "quote_condition"));
-    var b = rec.bind_request;
-    body.push(rBlock("Bind request", "The request to bind the latest quote version, and whether it was inside the underwriter's authority.", b ? rKvs([
-      ["Bind request", rId(b.bind_request_id)], ["Quote version bound", rId(b.quote_version_id)], ["Requested by", rRef(b.requested_by_user_id, b.requested_by || "—")],
-      ["Requested on", rDate(b.requested_at)], ["Cover from", rDate(b.effective_date)], ["Authority check", ui.pill(b.authority_check_result === "referred" ? "amber" : "green", rWord(b.authority_check_result))],
-      ["Status", rStatus(b.status)], b.binder_number ? ["Binder", b.binder_number, null, true] : null,
-    ]) : ui.h("div", { class: "faint-note" }, "Not bound yet."), "bind_request"));
-    var renewalQuotes = rec.quotes.slice(1);
-    if (renewalQuotes.length) body.push(rBlock("Renewal quotes", "Each renewal offer is its own quote.", ui.dataTable({
-      columns: ["Quote", "Renewal case", "Cover", "Premium", "Status"],
-      rows: renewalQuotes.map(function (q) { var v = q.versions[0]; return [rId(q.quote_id), rId(q.renewal_case_id), rDate(v.effective_date) + " → " + rDate(v.expiration_date), v.total_premium == null ? "—" : PAS.money(v.total_premium) + (v.premium_is_expiring ? " (expiring)" : ""), rStatus(v.status)]; }),
-    })));
-    return body;
-  }
-
   /* ================= terms & renewals =================
      One row per term, each pointing at the term it renewed. Opening a term shows its version
      history, its limit and its renewal case, so term-level data lives in one place. */
@@ -1187,7 +1136,7 @@
         ["Opened by", c.created_by_job_run_id ? rId(c.created_by_job_run_id) : "A user", "The job run that opened the case, when it was not opened by hand."],
         ["Offer due", rDate(c.target_offer_date)], ["Non-renewal notice due", rDate(c.nonrenewal_notice_due_date)],
         ["Proposed product", rId(c.proposed_product_version_id)], ["Proposed risk", rId(c.proposed_risk_version_id)],
-        ["Renewal quote", goLink(c.renewal_quote_id, PAS.recordsHref(policy.id, "quote"))],
+        ["Renewal quote", rId(c.renewal_quote_id)],
         ["Ledger row", goLink("Open", PAS.recordsHref(policy.id, "policy_transaction", c.ledger_transaction_id))],
       ]));
       renewal.push(ui.dataTable({
@@ -1199,11 +1148,6 @@
     body.push(rBlock("Renewal", "The renewal case opened on this term as it approached expiry, and every decision on it.", renewal));
 
     return ui.panel({ title: "Term " + term.term_no + (isLive ? " (current)" : "") + " · " + rDate(term.effective_from) + " → " + rDate(term.effective_to) }, body);
-  }
-
-  /* ================= quote & bind ================= */
-  function quoteSection(policy, ctx) {
-    return section("quote", "Quote & bind", "The quote this policy was bound from, its versions and subjectivities, the bind request, and renewal offers", recQuotes(ctx.rec));
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render);

@@ -83,7 +83,7 @@ A rating-engine hand-off is simulated end to end from **Integration → Import q
 | Feature | What it does in the demo |
 |---|---|
 | **Policy register** | Searchable book of all policies with status, product, state filters |
-| **Policy detail** | Tabbed single-policy view where each kind of data has one home tab and everything else links to it: Cover (coverages, fees, conditions), Parties, Vehicles & drivers, Transactions (open any row for its full detail), Terms & renewals (open a term for its versions, limit and renewal), Premium & commission, Claims & risk, Quote & bind, Documents & notices. Laid out to match the Veridex v4.25 ERD |
+| **Policy detail** | Tabbed single-policy view where each kind of data has one home tab and everything else links to it: Cover (coverages, fees, conditions), Parties, Vehicles & drivers, Transactions (open any row for its full detail), Terms & renewals (open a term for its versions, limit and renewal), Premium & commission, Claims & risk, Documents & notices. Laid out to match the Veridex v4.25 ERD |
 | **Policy document** | Full-detail, print/PDF-ready document per policy, generated on issue or import |
 | **Invoice** | Itemized invoice generated from the bound quote/policy premium, with Print, Download (JSON), and Send-to-accounts |
 | **Transactions** | Append-only history per policy, each row opening to its decision, premium, changes, status history and notices; Audit logs view across the whole book, scoped to the request types a Broker/MGA role can actually raise |

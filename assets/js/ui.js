@@ -256,7 +256,10 @@
       tbody.appendChild(tr);
     });
     if (opts.rows.length === 0) {
-      tbody.appendChild(h("tr", {}, h("td", { colspan: opts.columns.length, class: "table-empty" }, opts.emptyText || "Nothing here.")));
+      var emptyCell = h("td", { colspan: opts.columns.length, class: "table-empty" });
+      var emptyMsg = opts.emptyText || "Nothing here.";
+      if (emptyMsg instanceof Node) emptyCell.appendChild(emptyMsg); else emptyCell.textContent = emptyMsg;
+      tbody.appendChild(h("tr", {}, emptyCell));
     }
     table.appendChild(tbody);
     scroll.appendChild(table);
@@ -527,6 +530,19 @@
   /* §10.6 Tabs. opts: { items: [{key,label}], active: key, onChange(key), pill: bool }.
      role=tablist/tab + aria-selected, matching the ARIA pattern policy-detail.js's own hand-built
      tab bar already follows — this is the reusable version of that same shape for other pages. */
+  /* Arrow / Home / End move between tabs, the way a tab bar works in a desktop app. */
+  function wireTabKeys(row) {
+    row.addEventListener("keydown", function (e) {
+      var keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+      if (keys.indexOf(e.key) === -1) return;
+      var items = Array.prototype.slice.call(row.querySelectorAll("[role=tab]"));
+      var i = items.indexOf(document.activeElement);
+      if (i === -1 || !items.length) return;
+      var next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+      e.preventDefault();
+      items[next].focus();
+    });
+  }
   function tabs(opts) {
     var row = h("div", { class: "tabs" + (opts.pill ? " pill" : ""), role: "tablist" });
     var active = opts.active;
@@ -534,12 +550,13 @@
       row.innerHTML = "";
       opts.items.forEach(function (it) {
         var isActive = it.key === active;
-        var btn = h("button", { class: "tab-btn" + (isActive ? " active" : ""), type: "button", role: "tab", "aria-selected": isActive ? "true" : "false" }, it.label);
+        var btn = h("button", { class: "tab-btn" + (isActive ? " active" : ""), type: "button", role: "tab", "aria-selected": isActive ? "true" : "false", tabindex: isActive ? "0" : "-1" }, it.label);
         btn.addEventListener("click", function () { if (active === it.key) return; active = it.key; render(); opts.onChange(it.key); });
         row.appendChild(btn);
       });
     }
     render();
+    wireTabKeys(row);
     row.setActive = function (key) { active = key; render(); };
     return row;
   }

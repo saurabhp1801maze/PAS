@@ -231,7 +231,7 @@ button { font-family: inherit; }
 .search-row-body { flex: 1; min-width: 0; }
 .search-row-name { font-size: 12.5px; font-weight: 700; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-row-meta { font-size: 11px; color: var(--color-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-section-label { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--color-muted); padding: 8px 9px 4px; }
+.search-section-label { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--color-muted); padding: 8px 9px 4px; }
 
 .page-content { flex: 1; padding: 18px 22px 30px; overflow-y: auto; }
 
@@ -463,25 +463,27 @@ textarea.field-input { min-height: 54px; resize: vertical; }
 .table-scroll { overflow-x: auto; scrollbar-gutter: stable; box-shadow: inset -10px 0 10px -12px rgba(16, 17, 36, .45); }
 table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 table.data-table thead tr { background: var(--color-panel-alt); }
-table.data-table th { text-align: start; padding: 9px 13px; font-size: 10px; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
+table.data-table th { text-align: start; padding: 10px 13px; font-size: 11px; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
 table.data-table th.th-sortable { cursor: pointer; user-select: none; }
 table.data-table th.th-sortable:hover { color: var(--color-ink); }
 table.data-table th.th-sorted { color: var(--color-ink); }
 .table-sort-btn { display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
 .th-sort-arrow { display: inline-block; margin-inline-start: 4px; font-size: 9px; opacity: .55; }
 table.data-table th.th-sorted .th-sort-arrow { opacity: 1; color: var(--color-brand); }
-table.data-table td { padding: 10px 13px; color: var(--color-ink); vertical-align: middle; white-space: nowrap; }
+table.data-table td { padding: 10px 13px; color: var(--color-ink); vertical-align: middle; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.data-table tbody tr.has-row-click:hover td:last-child { color: var(--color-brand-dark); }
 table.data-table td.wrap { white-space: normal; }
 table.data-table tr.has-row-click { cursor: pointer; }
 table.data-table tr:not(:first-child) { border-top: 1px solid var(--color-border); }
 table.data-table tr.has-row-click:hover { background: var(--color-panel-alt); }
 table.data-table tr.has-row-click:focus-visible { background: var(--color-brand-light); outline-offset: -2px; }
-.table-empty { padding: 20px; color: var(--color-muted); font-size: 12.5px; }
+.table-empty { padding: 28px 20px; color: var(--color-ink-secondary); font-size: 13px; text-align: center; white-space: normal; }
+.table-empty .btn { margin-inline-start: 8px; vertical-align: middle; }
 
 /* §10.14 Diff / version comparison panel: two columns, removed (danger) vs added (success). */
 .diff-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 13px; }
 .diff-col { border-radius: 8px; padding: 10px 12px; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; }
-.diff-col-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+.diff-col-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
 .diff-removed { background: var(--color-danger-bg); border-inline-start: 3px solid var(--color-danger); }
 .diff-removed .diff-col-label { color: var(--color-danger); }
 .diff-added { background: var(--color-success-bg); border-inline-start: 3px solid var(--color-success); }
@@ -832,6 +834,9 @@ a.erd-ref:hover { border-color: var(--color-link); }
   background-repeat: no-repeat; background-position: right 10px center;
 }
 .register-select:focus { border-color: var(--color-brand); color: var(--color-ink); background-color: var(--color-panel); }
+/* A filter that is narrowing the list reads as "on" at a glance. */
+.register-select.is-active { border-color: var(--color-brand); background-color: var(--color-brand-light); color: var(--color-ink); }
+.register-clear { flex: 0 0 auto; white-space: nowrap; }
 .register-export { flex: 0 0 auto; white-space: nowrap; margin-inline-start: auto; }
 
 .table-pager {
@@ -845,7 +850,9 @@ a.erd-ref:hover { border-color: var(--color-link); }
 /* ================= TABS ================= */
 /* §10.6 Page-level tabs (underline style): 15px Inter 500, 44px height, 2px --color-link
    underline + text when active. */
-.tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--color-border); }
+.tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--color-border); overflow-x: auto; scrollbar-width: thin; }
+.tab-btn { flex: 0 0 auto; white-space: nowrap; }
+.tab-btn:hover:not(.active) { color: var(--color-ink); }
 .tab-btn { display: inline-flex; align-items: center; height: 44px; background: none; border: none; padding: 0 14px; font-size: 15px; font-weight: 500; cursor: pointer; color: var(--color-muted); border-bottom: 2px solid transparent; }
 .tab-btn.active { color: var(--color-link); border-bottom-color: var(--color-link); }
 /* Policy detail page tabs — slightly smaller so the ten tab labels fit without wrapping. */
@@ -1066,7 +1073,7 @@ a.erd-ref:hover { border-color: var(--color-link); }
 .activity-kind { font-size: 12.5px; font-weight: 800; color: var(--color-ink); }
 .activity-date { font-family: var(--mono); font-size: 11px; color: var(--color-muted); }
 .activity-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; margin-bottom: 8px; }
-.af-k { font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--color-muted); }
+.af-k { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--color-muted); }
 .af-v { font-size: 12.5px; color: var(--color-ink); font-weight: 600; margin-top: 1px; }
 .activity-detail { font-size: 12px; color: var(--color-ink-secondary); border-top: 1px solid var(--color-border); padding-top: 8px; }
 

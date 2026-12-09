@@ -95,32 +95,44 @@
       type: "search",
       placeholder: "Search by insured name or policy number…",
       autocomplete: "off",
+      "aria-label": "Search by insured name or policy number",
     });
     searchWrap.appendChild(searchInput);
     toolbar.appendChild(searchWrap);
 
     var filters = ui.h("div", { class: "register-filters" });
-    var statusSelect = ui.h("select", { class: "register-select", title: "Status" });
+    var statusSelect = ui.h("select", { class: "register-select", title: "Status", "aria-label": "Filter by status" });
     ["All"].concat(STATUS_BUCKETS).forEach(function (s) {
       statusSelect.appendChild(ui.h("option", { value: s }, s === "All" ? "All statuses" : PAS.bucketLabel(s)));
     });
     statusSelect.value = sf;
     filters.appendChild(statusSelect);
 
-    var productSelect = ui.h("select", { class: "register-select", title: "Product" });
+    var productSelect = ui.h("select", { class: "register-select", title: "Product", "aria-label": "Filter by product" });
     products.forEach(function (p) { productSelect.appendChild(ui.h("option", { value: p }, p === "All" ? "All products" : p)); });
     productSelect.value = pf;
     filters.appendChild(productSelect);
 
-    var stateSelect = ui.h("select", { class: "register-select", title: "State" });
+    var stateSelect = ui.h("select", { class: "register-select", title: "State", "aria-label": "Filter by state" });
     states.forEach(function (s) { stateSelect.appendChild(ui.h("option", { value: s }, s === "All" ? "All states" : s)); });
     stateSelect.value = stf;
     filters.appendChild(stateSelect);
-    var marketSelect = ui.h("select", { class: "register-select", title: "Market type" });
+    var marketSelect = ui.h("select", { class: "register-select", title: "Market type", "aria-label": "Filter by market type" });
     ["All"].concat(PAS.MARKET_TYPES).forEach(function (m) { marketSelect.appendChild(ui.h("option", { value: m }, m === "All" ? "Admitted and non-admitted" : m)); });
     marketSelect.value = mf;
     filters.appendChild(marketSelect);
     toolbar.appendChild(filters);
+
+    var clearBtn = ui.h("button", { class: "btn small register-clear", type: "button", style: { display: "none" } }, [
+      PAS.icon("x", { size: 12 }), document.createTextNode(" Clear filters"),
+    ]);
+    toolbar.appendChild(clearBtn);
+    function clearFilters() {
+      q = ""; sf = pf = stf = mf = "All";
+      searchInput.value = ""; statusSelect.value = productSelect.value = stateSelect.value = marketSelect.value = "All";
+      onFilterChange();
+    }
+    clearBtn.addEventListener("click", clearFilters);
 
     function match(p) {
       return inPeriod(p)
@@ -158,7 +170,14 @@
       trailingColumn: { cell: function () { return ui.cellOpen("Open"); } },
       rows: function () { return policies.filter(match); },
       onRowClick: function (p) { location.href = "policy-detail.html?policy=" + encodeURIComponent(p.id); },
-      emptyText: "No matching records.",
+      emptyText: (function () {
+        var wrap = document.createElement("span");
+        wrap.appendChild(document.createTextNode("No records match these filters."));
+        var b = ui.h("button", { class: "btn small", type: "button" }, "Show all records");
+        b.addEventListener("click", function () { clearFilters(); });
+        wrap.appendChild(b);
+        return wrap;
+      })(),
       pageSize: 25,
     });
     toolbar.appendChild(registryTable.columnsControl);
@@ -188,6 +207,8 @@
 
     function refresh() {
       var filtered = policies.filter(match);
+      clearBtn.style.display = filtersActive() ? "" : "none";
+      [[statusSelect, sf], [productSelect, pf], [stateSelect, stf], [marketSelect, mf]].forEach(function (x) { x[0].classList.toggle("is-active", x[1] !== "All"); });
       buildKpis(filtered);
       var extra = [];
       if (sf !== "All") extra.push(sf);

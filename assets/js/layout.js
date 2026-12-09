@@ -148,6 +148,15 @@
       runSearch("");
     }
     btn.addEventListener("click", function (e) { e.stopPropagation(); if (input) close(); else open(); });
+    btn.setAttribute("title", "Search (press / )");
+    /* "/" opens search from anywhere, unless the person is already typing in a field. */
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || input) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
+      e.preventDefault();
+      open();
+    });
     document.addEventListener("click", function (e) { if (input && !wrap.contains(e.target)) close(); });
   }
 
@@ -172,7 +181,7 @@
       panelEl = ui.h("div", { class: "notif-panel" });
       var head = ui.h("div", { class: "notif-head" });
       head.appendChild(ui.h("span", { class: "notif-head-title" }, "Activity"));
-      var clearBtn = ui.h("button", { class: "notif-clear" }, "Clear");
+      var clearBtn = ui.h("button", { class: "notif-clear", type: "button" }, "Clear");
       clearBtn.addEventListener("click", function (e) { e.stopPropagation(); PAS.api.clearNotes(); updateBadge(); openPanel(); });
       head.appendChild(clearBtn);
       var closeIcon = ui.h("button", { class: "notif-close", type: "button", "aria-label": "Close" });

@@ -114,9 +114,16 @@
 
     var tabsRow = ui.h("div", { class: "tabs pd-tabs", role: "tablist" });
     tabDefs.forEach(function (td) {
-      var btn = ui.h("button", { class: "tab-btn" + (activeTab === td[0] ? " active" : ""), role: "tab", "aria-selected": activeTab === td[0] ? "true" : "false" }, td[1]);
+      var btn = ui.h("button", { class: "tab-btn" + (activeTab === td[0] ? " active" : ""), type: "button", role: "tab", "aria-selected": activeTab === td[0] ? "true" : "false", tabindex: activeTab === td[0] ? "0" : "-1" }, td[1]);
       btn.addEventListener("click", function () { location.href = tabHref(policy.id, td[0]); });
       tabsRow.appendChild(btn);
+    });
+    tabsRow.addEventListener("keydown", function (e) {
+      var items = Array.prototype.slice.call(tabsRow.querySelectorAll("[role=tab]"));
+      var i = items.indexOf(document.activeElement);
+      if (i === -1 || ["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(e.key) === -1) return;
+      e.preventDefault();
+      items[e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length].focus();
     });
     page.appendChild(tabsRow);
     page.appendChild(sectionFns[activeTab](policy));
@@ -438,7 +445,13 @@
     }
     var dupes = PAS.findDuplicatePolicies(policy.holder, policy.product);
     if (dupes.length > 1) pb.appendChild(ui.callout("warn", "Possible duplicate: " + dupes.length + " active policies for same insured and product."));
-    var interests = ui.h("div", { class: "faint-note mt-13" }, rec.additional_interests.length ? rec.additional_interests.length + " additional interests." : "No additional interests (mortgagee, lienholder, loss payee) are held on this policy.");
+    var interests = rec.current_interests.length
+      ? rBlock("Additional interests", "Lenders and others with an interest in the insured property, and the notice each is owed.", ui.dataTable({
+        columns: ["Party", "Interest", "Loan reference", "Insured item", "Notice", "Form", "In force"],
+        rows: rec.current_interests.map(function (a) { return [rRef(a.party_id, a.party_name), rWord(a.interest_type), a.loan_reference, rId(a.risk_object_id), a.notice_required ? a.notice_days + " days" : "Not required", rId(a.form_version_id), rDate(a.effective_from) + " → " + rDate(a.effective_to)]; }),
+        wrapCells: true,
+      }))
+      : ui.h("div", { class: "faint-note mt-13" }, "No additional interests (mortgagee, lienholder, loss payee) are held on this policy.");
     return section("parties", "Parties", null, [panel, rAnchor("policy_additional_interest"), interests]);
   }
 
@@ -729,7 +742,13 @@
     });
     var rec = ctx.rec;
     var notices = rBlock("Notices owed", "Who must be told about a cancellation or non-renewal, by when, and under what requirement.", recNoticeTable(rec.notice_obligations), "policy_notice_obligation");
-    var filings = ui.h("div", { class: "faint-note mt-13" }, [rAnchor("policy_filing_action"), document.createTextNode(rec.filing_actions.length ? rec.filing_actions.length + " state filings." : "No state filings (such as SR-22) are held on this policy.")]);
+    var filings = rec.filing_actions.length
+      ? rBlock("State filings", "What each change owes the filing on record with the state.", ui.dataTable({
+        columns: ["Filing", "Action", "Because of", "Mandatory", "Required by", "Status", "Submitted", "Resolved", "Filed as", "Waiver"],
+        rows: rec.filing_actions.map(function (f) { return [f.filing_name, rWord(f.action_type), rId(f.policy_transaction_id || f.renewal_decision_id), rWord(f.is_mandatory), rDate(f.required_by_date), rStatus(f.status), rDate(f.submitted_at), rDate(f.resolved_at), rId(f.action_filing_submission_id || f.affected_filing_submission_id), f.waiver_reason ? f.waiver_reason + " (" + f.waiver_approval_request_id + ")" : "—"]; }),
+        wrapCells: true,
+      }), "policy_filing_action")
+      : ui.h("div", { class: "faint-note mt-13" }, [rAnchor("policy_filing_action"), document.createTextNode("No state filings (such as SR-22) are held on this policy.")]);
     return section("documents", "Documents & notices", "Every generated version, not just the latest, and the notices the policy owes", [rAnchor("policy_form"), headRow, table, notices, filings]);
   }
 
@@ -975,11 +994,20 @@
       ["Conditions met on", rDate(r.conditions_satisfied_date)], ["Reinstatement fee", rMoney(r.reinstatement_fee)],
       r.outstanding_premium_collected != null ? ["Outstanding premium collected", rMoney(r.outstanding_premium_collected)] : null,
     ])));
-    if (a) body.push(rBlock("Premium audit", "Deposit premium against the audited premium for the period.", rKvs([
-      ["Audit", rWord(a.audit_type)], ["Method", rWord(a.audit_method)], ["Period", rDate(a.period_start) + " → " + rDate(a.period_end)],
+    if (a) body.push(rBlock("Premium audit", "Deposit premium against the audited premium for the period.", [rKvs([
+      ["Audit", rWord(a.audit_type)], ["Method", rWord(a.audit_method)], ["Status", rStatus(a.audit_status)], ["Term", rId(a.policy_term_id)],
+      ["Auditor", a.auditor_name ? rRef(a.auditor_party_id, a.auditor_name) : "—"], ["Period", rDate(a.audit_period_start) + " → " + rDate(a.audit_period_end)],
+      ["Due", rDate(a.due_date)], ["Completed", rDate(a.completed_date)],
+      ["Reported basis", rMoney(a.reported_basis_total)], ["Audited basis", rMoney(a.audited_basis_total)],
       ["Deposit premium", rMoney(a.deposit_premium)], ["Audited premium", rMoney(a.final_earned_premium)], ["Difference", rMoney(a.premium_difference)],
-      ["Exposures", a.exposures.length ? a.exposures.length + " lines" : "None held: no product in this book is rated on payroll or sales."],
-    ])));
+      ["Dispute", rWord(a.dispute_status)], a.dispute_approval_request_id ? ["Dispute approval", rId(a.dispute_approval_request_id)] : null,
+      a.complaint_id ? ["Complaint", rId(a.complaint_id)] : null, ["Audit report", rId(a.report_document_id)],
+      a.exposures.length ? null : ["Exposures", "None recorded on this audit."],
+    ]), a.exposures.length ? ui.dataTable({
+      columns: ["Insured item", "Class code", "Exposure", "Reported", "Audited", "Rate applied", "Premium change"],
+      rows: a.exposures.map(function (x) { return [x.risk_object_name, rId(x.class_code_id), rId(x.exposure_type_id), rMoney(x.reported_exposure), rMoney(x.audited_exposure), String(x.rate_applied), rMoney(x.premium_delta)]; }),
+      wrapCells: true,
+    }) : null]));
     if (t.premiums.length) body.push(rBlock("Written premium by coverage", "The premium this transaction wrote, split across the coverages it affects.", ui.dataTable({
       columns: ["Coverage", "Written premium change", "Annual premium after", "Earns from", "Earns to"],
       rows: t.premiums.map(function (pm) { return [pm.coverage_name || "Whole policy", rMoney(pm.written_premium_change), rMoney(pm.annual_premium), rDate(pm.earning_start), rDate(pm.earning_end)]; }),
@@ -1007,8 +1035,8 @@
   }
   function recNoticeTable(rows) {
     return ui.dataTable({
-      columns: ["Notice of", "Recipient", "Required by", "Days' notice", "Due by", "Status"],
-      rows: rows.map(function (n) { return [rWord(n.trigger_type), n.recipient_name, rWord(n.requirement_source), String(n.notice_days), rDate(n.due_date), rStatus(n.status)]; }),
+      columns: ["Notice of", "For", "Recipient", "Required by", "Mandatory", "Days' notice", "Due by", "Status", "Sent", "Delivered", "Waiver"],
+      rows: rows.map(function (n) { return [rWord(n.trigger_type), rId(n.cancellation_id || n.renewal_decision_id), n.recipient_name, rWord(n.requirement_source_type), rWord(n.is_mandatory), String(n.notice_days), rDate(n.notice_due_date), rStatus(n.status), rDate(n.dispatched_at), rDate(n.delivered_at), n.waiver_reason ? n.waiver_reason + " (" + n.waiver_approval_request_id + ")" : "—"]; }),
       emptyText: "No notices are owed on this policy.", wrapCells: true,
     });
   }

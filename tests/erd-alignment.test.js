@@ -297,12 +297,12 @@ var condPol = tAfter;
 check("a condition needs text", P.addPolicyCondition(condPol.id, { dueDate: P.addDays(today, 30) }).ok === false);
 var added = P.addPolicyCondition(condPol.id, { conditionType: "risk_improvement", text: "Install dash cameras in all units", dueDate: P.addDays(today, 30), consequence: "surcharge" });
 check("an issued policy takes a condition", added.ok === true);
-var cond = P.getPolicy(condPol.id).conditions[0];
+var cond = P.getPolicy(condPol.id).conditions.find(function (c) { return c.conditionText === "Install dash cameras in all units"; });
 check("it is open on the live term", cond.status === "open" && cond.policyTermId === P.termIdOf(condPol.id, condPol.termNumber));
 check("a waiver needs a reason", P.waivePolicyCondition(condPol.id, cond.policyConditionId, "  ").ok === false);
 check("a waiver with a reason is recorded with who and when", (function () {
   var r = P.waivePolicyCondition(condPol.id, cond.policyConditionId, "Fleet already has telematics");
-  var c = P.getPolicy(condPol.id).conditions[0];
+  var c = P.getPolicy(condPol.id).conditions.find(function (x) { return x.policyConditionId === cond.policyConditionId; });
   return r.ok && c.status === "waived" && !!c.waivedBy && !!c.waivedAt && c.waiverReason === "Fleet already has telematics";
 })());
 check("a waived condition cannot then be satisfied", P.satisfyPolicyCondition(condPol.id, cond.policyConditionId, "photos").ok === false);
@@ -417,6 +417,8 @@ check("a waived subjectivity no longer blocks issue", !P.subjectivityBlocksIssue
 var due = P.addDays(today, 21);
 var others = bw.binder.subjectivities.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !x.s.met && !x.s.waived && x.i !== openIdx[1]; });
 others.forEach(function (x) { P.toggleSubjectivity(bound.id, x.i); });
+/* The first payment must be in before the system issues on its own. */
+if (!P.issuePaymentPaid(P.getPolicy(bound.id))) P.recordPayment(bound.id, 1, { paidOn: today, method: "Bank transfer", reference: "TEST-1" });
 var moved = P.setSubjectivityStage(bound.id, openIdx[1], "post_bind", due);
 var issuedNow = P.getPolicy(bound.id);
 check("with nothing pre-bind left open, the policy auto-issues", moved.ok && issuedNow.status === "Active", issuedNow.status);

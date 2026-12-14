@@ -288,12 +288,60 @@
     p.txnChanges = changeRows;
   }
 
+  /* Most issued policies carry one to three conditions in a real book: a document to send, a
+     risk improvement or a warranty. The seed gives each issued policy a repeatable set (the same
+     policy always gets the same one) at every stage: open, satisfied, waived and breached. */
+  var SEED_CONDITIONS = [
+    ["document_requirement", "Signed proposal form copy", "none"],
+    ["document_requirement", "Updated schedule of values", "endorsement"],
+    ["document_requirement", "Proof of prior insurance", "none"],
+    ["document_requirement", "Latest financial statements", "surcharge"],
+    ["document_requirement", "Payroll declaration for the last year", "surcharge"],
+    ["risk_improvement", "Install a monitored fire alarm", "cancellation_review"],
+    ["risk_improvement", "Complete roof inspection and repairs", "endorsement"],
+    ["risk_improvement", "Driver safety training records", "surcharge"],
+    ["risk_improvement", "Upgrade premises security", "none"],
+    ["warranty", "Sprinkler system tested and maintained every year", "cancellation_review"],
+    ["warranty", "Vehicles garaged overnight", "surcharge"],
+    ["warranty", "Maintenance log kept and shown on request", "none"],
+    ["other", "Broker to confirm the declared turnover", "none"],
+  ];
+  function seedConditions(p) {
+    if (!ON_POLICY[p.status] || !p.effectiveDate) return [];
+    var h = parseInt(hashOf(p.id), 16) || 0;
+    if (h % 100 < 12) return [];
+    var count = 1 + (h >> 3) % 3, today = PAS.todayISO(), out = [], used = {};
+    for (var i = 0; i < count; i++) {
+      var k = ((h >> (i + 2)) + i * 5) % SEED_CONDITIONS.length;
+      while (used[k]) k = (k + 1) % SEED_CONDITIONS.length;
+      used[k] = 1;
+      var t = SEED_CONDITIONS[k], r = ((h >> (i * 3 + 1)) % 100);
+      var due = PAS.addDays(p.effectiveDate, [30, 45, 60, 90][(h + i) % 4]);
+      var row = PAS.newConditionRow(p, i + 1, { conditionType: t[0], text: t[1], dueDate: due, consequence: t[2] });
+      row.createdAt = p.effectiveDate + "T09:30:00.000Z"; row.createdBy = "System";
+      var closedOn = PAS.addDays(due, -((h >> i) % 12) - 2);
+      if (closedOn > today) closedOn = today;
+      var pastDue = due < today, dead = p.status !== "Active";
+      if (dead || (pastDue && r < 62) || (!pastDue && r < 18)) {
+        row.status = "satisfied"; row.evidence = "Received from the broker and checked: " + t[1].toLowerCase();
+        row.verifiedBy = ["R. Alvarez", "M. Chen", "S. Patel"][(h + i) % 3]; row.satisfiedAt = closedOn + "T11:00:00.000Z";
+      } else if (pastDue && r < 74) {
+        row.status = "waived"; row.waivedBy = "Underwriting manager"; row.waivedAt = closedOn + "T15:00:00.000Z";
+        row.waiverReason = "Insured gave an acceptable alternative; the underwriter agreed to waive."; row.approvalRequestId = "APR-" + row.policyConditionId;
+      } else if (pastDue && r < 79) {
+        row.status = "breached"; row.evidence = "Not provided after reminders"; row.verifiedBy = "R. Alvarez";
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
   /* Read path: every policy carries the recorded tables. */
   var _ensure = PAS.ensurePolicyStructure;
   PAS.ensurePolicyStructure = function (p) {
     _ensure(p);
     if (!p.versions || !p.txnStatusHistory || !p.txnChanges) backfill(p);
-    if (!p.conditions) p.conditions = [];
+    if (!p.conditions) p.conditions = seedConditions(p);
     return p;
   };
 

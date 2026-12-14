@@ -22,6 +22,15 @@
     var stateParam = params.get("state");
     var marketParam = params.get("market");
     var mf = PAS.MARKET_TYPES.indexOf(marketParam) !== -1 ? marketParam : "All";
+    /* Billing plan and payment status come from the shared billing helpers, worked out once per
+       render so the filters, columns and KPI all read the same answer. */
+    var payInfo = {};
+    policies.forEach(function (p) { payInfo[p.id] = { plan: (PAS.billingPlanOf(p) || {}).key || null, pay: PAS.paymentStatusOf(p) }; });
+    var PAY_FILTERS = [["paid", "Paid"], ["unpaid", "Not paid"], ["overdue", "Overdue"]];
+    var planParam = params.get("plan");
+    var payParam = params.get("payment");
+    var plf = Object.prototype.hasOwnProperty.call(PAS.BILLING_PLANS, planParam) ? planParam : "All";
+    var payf = PAY_FILTERS.some(function (x) { return x[0] === payParam; }) ? payParam : "All";
     var q = "", sf = (statusParam && STATUS_BUCKETS.indexOf(statusParam) !== -1) ? statusParam : "All",
         pf = (productParam && products.indexOf(productParam) !== -1) ? productParam : "All",
         stf = (stateParam && states.indexOf(stateParam) !== -1) ? stateParam : "All";
@@ -54,8 +63,9 @@
       kpiRowWrap.appendChild(ui.kpiRow([
         { label: "Total records", value: filteredPolicies.length, tip: "Submissions plus policies, " + pt.noteText() + filterSuffix + "." },
         { label: "In force", value: filteredPolicies.filter(function (p) { return p.status === "Active"; }).length, tone: "green", tip: "Issued, not cancelled or expired." },
-        { label: "Pre-issue", value: filteredPolicies.filter(function (p) { return ["Referred", "Bound"].indexOf(p.status) !== -1; }).length, tone: "amber", tip: "Submissions and bound-not-issued." },
+        { label: "Pending issuance", value: filteredPolicies.filter(function (p) { return ["Referred", "Bound"].indexOf(p.status) !== -1; }).length, tone: "amber", tip: "Submissions under review and bound policies not yet issued." },
         { label: "Issue failed", value: filteredPolicies.filter(function (p) { return bucketOf(p) === "Issue Failed"; }).length, tone: "red", tip: "Bound, but the issue run failed. Open one to check it and issue." },
+        { label: "Not paid", value: filteredPolicies.filter(function (p) { var k = payInfo[p.id].pay.key; return k === "unpaid" || k === "overdue"; }).length, tone: "amber", tip: "Payment not received: a bound policy waiting for its first payment, or an instalment past its due date." },
         { label: "Closed", value: filteredPolicies.filter(function (p) { return ["Cancelled", "Expired", "Non-renewed", "Declined"].indexOf(p.status) !== -1; }).length, tip: "No longer on risk." },
       ]));
 
@@ -121,6 +131,16 @@
     ["All"].concat(PAS.MARKET_TYPES).forEach(function (m) { marketSelect.appendChild(ui.h("option", { value: m }, m === "All" ? "All market types" : m)); });
     marketSelect.value = mf;
     filters.appendChild(marketSelect);
+    var planSelect = ui.h("select", { class: "register-select", title: "Billing plan", "aria-label": "Filter by billing plan" });
+    planSelect.appendChild(ui.h("option", { value: "All" }, "All billing plans"));
+    Object.keys(PAS.BILLING_PLANS).forEach(function (k) { planSelect.appendChild(ui.h("option", { value: k }, PAS.BILLING_PLANS[k].label)); });
+    planSelect.value = plf;
+    filters.appendChild(planSelect);
+    var paySelect = ui.h("select", { class: "register-select", title: "Payment status", "aria-label": "Filter by payment status" });
+    paySelect.appendChild(ui.h("option", { value: "All" }, "All payments"));
+    PAY_FILTERS.forEach(function (x) { paySelect.appendChild(ui.h("option", { value: x[0] }, x[1])); });
+    paySelect.value = payf;
+    filters.appendChild(paySelect);
     toolbar.appendChild(filters);
 
     var clearBtn = ui.h("button", { class: "btn small register-clear", type: "button", style: { display: "none" } }, [
@@ -128,8 +148,8 @@
     ]);
     toolbar.appendChild(clearBtn);
     function clearFilters() {
-      q = ""; sf = pf = stf = mf = "All";
-      searchInput.value = ""; statusSelect.value = productSelect.value = stateSelect.value = marketSelect.value = "All";
+      q = ""; sf = pf = stf = mf = plf = payf = "All";
+      searchInput.value = ""; statusSelect.value = productSelect.value = stateSelect.value = marketSelect.value = planSelect.value = paySelect.value = "All";
       onFilterChange();
     }
     clearBtn.addEventListener("click", clearFilters);
@@ -140,15 +160,17 @@
         && (pf === "All" || p.product === pf)
         && (stf === "All" || p.state === stf)
         && (mf === "All" || PAS.marketTypeOf(p) === mf)
+        && (plf === "All" || payInfo[p.id].plan === plf)
+        && (payf === "All" || payInfo[p.id].pay.key === payf)
         && (p.holder.toLowerCase().indexOf(q.toLowerCase()) !== -1 || p.id.toLowerCase().indexOf(q.toLowerCase()) !== -1);
     }
-    function filtersActive() { return sf !== "All" || pf !== "All" || stf !== "All" || mf !== "All" || !!q; }
+    function filtersActive() { return sf !== "All" || pf !== "All" || stf !== "All" || mf !== "All" || plf !== "All" || payf !== "All" || !!q; }
 
     /* `record` and `insured` are locked visible — without an identifying column the table would
        be useless to click into, so they're not offered in the Columns picker at all. */
     var registryTable = ui.sortableTable({
-      storageKey: "pas.registry.columns.v3",
-      defaultVisible: ["record", "insured", "product", "market", "status", "premium", "termNo", "claims", "version", "docs"],
+      storageKey: "pas.registry.columns.v4",
+      defaultVisible: ["record", "insured", "product", "market", "status", "premium", "plan", "payment", "termNo", "claims", "version", "docs"],
       columns: [
         { key: "record", label: "Record", locked: true, sortValue: function (p) { return p.id; }, cell: function (p) { return ui.cellId(p.id); } },
         { key: "insured", label: "Insured", locked: true, sortValue: function (p) { return (p.holder || "").toLowerCase(); }, cell: function (p) { return ui.cellName(p.holder); } },
@@ -156,6 +178,8 @@
         { key: "market", label: "Market type", what: "Admitted, or non-admitted (surplus lines).", sortValue: function (p) { return PAS.marketTypeOf(p); }, cell: function (p) { var m = PAS.marketTypeOf(p); return ui.pill(m === "Admitted" ? "gray" : "amber", m); } },
         { key: "status", label: "Status", what: "Position in the lifecycle state machine.", why: "Status decides which actions are legal on this record.", sortValue: function (p) { return bucketOf(p); }, cell: function (p) { var b = bucketOf(p); return ui.pill(BUCKET_TONE[b], PAS.bucketLabel(b)); } },
         { key: "premium", label: "Premium", what: "Annual written premium.", sortValue: function (p) { return p.premium || 0; }, cell: function (p) { return PAS.money(p.premium); } },
+        { key: "plan", label: "Billing plan", what: "Full payment, or EMI over 6 or 12 months.", sortValue: function (p) { return payInfo[p.id].plan || ""; }, cell: function (p) { var k = payInfo[p.id].plan; return k ? ui.pill("gray", PAS.BILLING_PLANS[k].label) : "—"; } },
+        { key: "payment", label: "Payment", what: "Paid, not paid, or overdue, with instalments received.", why: "A bound policy is not issued until its first payment is in.", sortValue: function (p) { return payInfo[p.id].pay.key + String(payInfo[p.id].pay.outstanding || 0); }, cell: function (p) { var s = payInfo[p.id].pay; if (s.key === "none") return "—"; var tone = s.key === "paid" ? "green" : s.key === "overdue" ? "red" : "amber"; return ui.pill(tone, s.label + " " + s.paid + "/" + s.total); } },
         { key: "termNo", label: "Term no", what: "The number of the current term: 1 until the first renewal.", sortValue: function (p) { return p.termNumber || 0; }, cell: function (p) { return String(p.termNumber || 1); } },
         { key: "claims", label: "Total claims", what: "Claims reported against this policy, open and closed.", sortValue: function (p) { return (p.claims || []).length; }, cell: function (p) { return String((p.claims || []).length); } },
         { key: "term", label: "Term dates", what: "Effective and expiry dates of the current term.", sortValue: function (p) { return p.effectiveDate || ""; }, cell: function (p) { return PAS.fmtDate(p.effectiveDate) + " → " + PAS.fmtDate(p.expirationDate); } },
@@ -188,9 +212,9 @@
     ]);
     exportBtn.addEventListener("click", function () {
       var rows = policies.filter(match);
-      var header = ["id", "holder", "product", "marketType", "status", "premium", "effectiveDate", "expirationDate", "state"];
+      var header = ["id", "holder", "product", "marketType", "billingPlan", "payment", "status", "premium", "effectiveDate", "expirationDate", "state"];
       var lines = [header.join(",")].concat(rows.map(function (p) {
-        return [p.id, JSON.stringify(p.holder || ""), JSON.stringify(p.product || ""), PAS.marketTypeOf(p), bucketOf(p) === "Issue Failed" ? "Issue Failed" : PAS.statusLabel(p.status), p.premium, p.effectiveDate, p.expirationDate, JSON.stringify(p.state || "")].join(",");
+        return [p.id, JSON.stringify(p.holder || ""), JSON.stringify(p.product || ""), PAS.marketTypeOf(p), payInfo[p.id].plan || "", payInfo[p.id].pay.label, bucketOf(p) === "Issue Failed" ? "Issue Failed" : PAS.statusLabel(p.status), p.premium, p.effectiveDate, p.expirationDate, JSON.stringify(p.state || "")].join(",");
       }));
       var blob = new Blob([lines.join("\n")], { type: "text/csv" });
       var a = document.createElement("a");
@@ -208,13 +232,15 @@
     function refresh() {
       var filtered = policies.filter(match);
       clearBtn.style.display = filtersActive() ? "" : "none";
-      [[statusSelect, sf], [productSelect, pf], [stateSelect, stf], [marketSelect, mf]].forEach(function (x) { x[0].classList.toggle("is-active", x[1] !== "All"); });
+      [[statusSelect, sf], [productSelect, pf], [stateSelect, stf], [marketSelect, mf], [planSelect, plf], [paySelect, payf]].forEach(function (x) { x[0].classList.toggle("is-active", x[1] !== "All"); });
       buildKpis(filtered);
       var extra = [];
       if (sf !== "All") extra.push(sf);
       if (pf !== "All") extra.push(pf);
       if (stf !== "All") extra.push(stf);
       if (mf !== "All") extra.push(mf);
+      if (plf !== "All") extra.push(PAS.BILLING_PLANS[plf].label);
+      if (payf !== "All") extra.push(PAY_FILTERS.filter(function (x) { return x[0] === payf; })[0][1]);
       if (q) extra.push("\"" + q + "\"");
       noteEl.textContent = "Showing " + filtered.length + " of " + policies.length + " records, " + pt.noteText() +
         (extra.length ? " — filtered by " + extra.join(", ") : "") + ".";
@@ -226,6 +252,8 @@
     productSelect.addEventListener("change", function () { pf = productSelect.value; onFilterChange(); });
     stateSelect.addEventListener("change", function () { stf = stateSelect.value; onFilterChange(); });
     marketSelect.addEventListener("change", function () { mf = marketSelect.value; onFilterChange(); });
+    planSelect.addEventListener("change", function () { plf = planSelect.value; onFilterChange(); });
+    paySelect.addEventListener("change", function () { payf = paySelect.value; onFilterChange(); });
     refresh();
 
     var root = document.getElementById("page-content");

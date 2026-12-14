@@ -258,6 +258,7 @@ var PAGES = [
   ["mgas", "mgas"],
   ["carriers", "carriers"],
   ["customers", "customers"],
+  ["tasks", "tasks"],
 ];
 
 var CORE = [
@@ -4638,10 +4639,10 @@ console.log("\n  registry: product + state filters genuinely narrow the table");
   }
 
   var selects = out.querySelectorAll("select");
-  if (selects.length !== 4) {
+  if (selects.length !== 6) {
     fails++;
     console.log(
-      "  FAIL  expected 4 filter selects (status/product/state/market type), found " +
+      "  FAIL  expected 6 filter selects (status/product/state/market type/billing plan/payment), found " +
         selects.length,
     );
     return;
@@ -5856,6 +5857,163 @@ console.log("\n  policy-detail Claims and Term history tabs (ERD alignment)");
       console.log('  FAIL  Term history tab missing "' + needle + '"');
     } else console.log('  PASS  Term history tab shows "' + needle + '"');
   });
+})();
+
+/* Billing plans, payments, follow-up mail and tasks. */
+console.log("\n  billing plans, payments, follow-ups and tasks");
+(function () {
+  function stubPAS() {
+    var mem = {};
+    var stub = {
+      sessionStorage: {
+        getItem: function (k) { return k in mem ? mem[k] : null; },
+        setItem: function (k, v) { mem[k] = String(v); },
+        removeItem: function (k) { delete mem[k]; },
+      },
+      location: {},
+      document: { readyState: "complete" },
+    };
+    stub.window = stub;
+    vm.createContext(stub);
+    ["assets/js/icons.js", "data/policies.js", "assets/js/store.js", "assets/js/pas-extensions.js"].forEach(function (f) {
+      vm.runInContext(fs.readFileSync(f, "utf8"), stub, { filename: f });
+    });
+    return stub.PAS;
+  }
+  function check(ok, pass, fail) {
+    if (ok) console.log("  PASS  " + pass);
+    else { fails++; console.log("  FAIL  " + fail); }
+  }
+  var P = stubPAS();
+  var today = P.todayISO();
+  var planned = P.getPolicies().filter(function (p) { return P.billingPlanOf(p); });
+  var notPlanned = P.getPolicies().filter(function (p) { return !P.billingPlanOf(p); });
+
+  check(notPlanned.every(function (p) { return ["Referred", "Declined"].indexOf(p.status) !== -1; }),
+    "only policies that were never bound have no billing plan", "a bound or issued policy has no billing plan");
+  var keys = {};
+  planned.forEach(function (p) { keys[P.billingPlanOf(p).key] = 1; });
+  check(keys.full && keys.emi6 && keys.emi12, "the book has full payment, 6 month EMI and 12 month EMI policies", "the seed book lacks one of the billing plans: " + Object.keys(keys).join(","));
+
+  var badSum = [], badCount = [];
+  planned.forEach(function (p) {
+    var sched = P.paymentSchedule(p), plan = P.billingPlanOf(p);
+    var total = Math.round(sched.reduce(function (t, r) { return t + r.amount * 100; }, 0));
+    var ends = sched.length === plan.instalments;
+    if (ends && total !== Math.round(p.premium * 100)) badSum.push(p.id);
+    if (plan.key === "full" && sched.length !== 1) badCount.push(p.id);
+    if (sched.length > plan.instalments || !sched.length) badCount.push(p.id);
+  });
+  check(badSum.length === 0, "every complete schedule adds up to the policy premium to the cent", "schedule does not add up to premium: " + badSum.slice(0, 5).join(", "));
+  check(badCount.length === 0, "full payment is one instalment and EMI never has more than its plan", "wrong instalment count: " + badCount.slice(0, 5).join(", "));
+
+  var rows = P.paymentRows(planned);
+  check(rows.every(function (r) { return !r.paid || r.paidOn <= today; }) && rows.every(function (r) { return r.paid || r.state === (r.due < today ? "Overdue" : "Upcoming"); }),
+    "paid rows were paid by today, and unpaid rows are overdue exactly when the due date has passed", "a payment state contradicts its dates");
+  check(rows.some(function (r) { return r.state === "Overdue"; }) && rows.some(function (r) { return r.paid; }) && rows.some(function (r) { return r.state === "Upcoming"; }),
+    "the book has paid, overdue and not-yet-due instalments to filter", "the book lacks one of paid / overdue / upcoming");
+
+  /* Recording a payment flips exactly that instalment. */
+  var target = rows.filter(function (r) { return r.state === "Overdue"; })[0];
+  var res = P.recordPayment(target.policyId, target.no, { paidOn: today, method: "Card", reference: "REF1" });
+  var after = P.paymentSchedule(P.getPolicy(target.policyId)).filter(function (r) { return r.no === target.no; })[0];
+  check(res.ok && after.paid && after.paidOn === today && after.reference === "REF1", "recording a payment marks that instalment paid", "recording a payment did not mark it paid: " + JSON.stringify(res));
+  check(P.recordPayment(target.policyId, target.no, {}).ok === false, "an instalment cannot be paid twice", "a paid instalment accepted a second payment");
+  var future = P.paymentRows(planned).filter(function (r) { return !r.paid; })[0];
+  check(P.recordPayment(future.policyId, future.no, { paidOn: P.addDays(today, 3) }).ok === false, "a payment date in the future is refused", "a future payment date was accepted");
+
+  /* One shared mail layout. */
+  var pol = P.getPolicy(target.policyId);
+  var mail = P.mailTemplate("payment", pol, { instalment: target });
+  check(mail.subject.indexOf(pol.id) !== -1 && mail.body.indexOf(P.money(target.amount)) !== -1 && /@/.test(mail.to), "the payment follow-up names the policy, the amount and a recipient", "payment mail is missing the policy, amount or recipient");
+  var dmail = P.mailTemplate("decision", pol, { entry: { action: "Approve", user: "Rahul", at: "2026-08-10T10:00:00Z", comment: "Fine." } });
+  check(dmail.body.indexOf("Kind regards") !== -1 && dmail.body.indexOf("Policy: " + pol.id) !== -1 && dmail.body.indexOf("Fine.") !== -1, "a decision update uses the same template and carries the comment", "decision mail does not share the template");
+  var cmail = P.mailTemplate("condition", pol, { condition: { conditionText: "Send the survey", dueDate: "2026-09-01", consequence: "cancel" } });
+  check(cmail.body.indexOf("Send the survey") !== -1 && cmail.subject.indexOf("condition") !== -1, "the condition check names the condition", "condition mail does not name the condition");
+  P.logFollowUp({ policyId: pol.id, kind: "payment", ref: target.key, to: mail.to, subject: mail.subject });
+  check(!!P.lastFollowUp(pol.id, "payment", target.key) && P.getFollowUps().length === 1, "a logged follow-up is found again for that instalment", "a logged follow-up was not found");
+
+  /* Tasks. */
+  check(P.addTask({ title: "", due: today }).ok === false && P.addTask({ title: "x", type: "assigned", due: today, assignee: "" }).ok === false && P.addTask({ title: "x" }).ok === false,
+    "a task needs a title, a due date and, when assigned, a person", "an incomplete task was accepted");
+  var before = P.getTasks().length;
+  var t1 = P.addTask({ title: "Call the broker", due: today, type: "reminder" });
+  var t2 = P.addTask({ title: "Check the survey", due: today, type: "assigned", assignee: "R. Alvarez" });
+  check(t1.ok && t2.ok && P.getTasks().length === before + 2 && t2.task.assignee === "R. Alvarez" && t1.task.assignee === t1.task.createdBy, "a reminder is for me and an assigned task is for the chosen person", "tasks were not created as expected");
+  P.setTaskStatus(t1.task.id, "done");
+  check(P.getTasks().filter(function (t) { return t.id === t1.task.id; })[0].status === "done", "a task can be marked done", "a task was not marked done");
+  P.deleteTask(t2.task.id);
+  check(P.getTasks().every(function (t) { return t.id !== t2.task.id; }), "a task can be deleted", "a task was not deleted");
+
+  /* The Policy Register: billing plan and payment status are columns and filters. */
+  var regDom = renderDom("registry");
+  var regTxt = regDom.textContent.replace(/\s+/g, " ");
+  ["Billing plan", "Payment", "All billing plans", "All payments"].forEach(function (n) {
+    check(regTxt.indexOf(n) !== -1, 'the Policy Register shows "' + n + '"', 'the Policy Register is missing "' + n + '"');
+  });
+  var PW = stubPAS();
+  var book = PW.getPolicies();
+  var notPaidCount = book.filter(function (p) { return PW.paymentStatusOf(p).key === "unpaid"; }).length;
+  var emi12Count = book.filter(function (p) { var k = PW.billingPlanOf(p); return k && k.key === "emi12"; }).length;
+  var regSelects = regDom.querySelectorAll("select");
+  setValue(regSelects[5], "unpaid");
+  var shownUnpaid = (regDom.textContent.replace(/\s+/g, " ").match(/Showing (\d+) of (\d+) records/) || []);
+  check(Number(shownUnpaid[1]) === notPaidCount && notPaidCount > 0, "the Not paid filter shows exactly the " + notPaidCount + " policies not paid", "Not paid filter shows " + shownUnpaid[1] + ", expected " + notPaidCount);
+  setValue(regSelects[5], "All");
+  setValue(regSelects[4], "emi12");
+  var shownPlan = (regDom.textContent.replace(/\s+/g, " ").match(/Showing (\d+) of/) || []);
+  check(Number(shownPlan[1]) === emi12Count && emi12Count > 0, "the 12 month EMI filter shows exactly the " + emi12Count + " policies on that plan", "EMI filter shows " + shownPlan[1] + ", expected " + emi12Count);
+
+  /* Issue rule: not paid, not issued by the system. Paid and within the limit, it issues itself. */
+  var IP = stubPAS();
+  var clean = IP.getPolicies().filter(function (p) {
+    return p.status === "Bound" && p.binder && !p.issueFailure && IP.daysBetween(today, p.binder.expiryDate) >= 0 && !IP.requiresManualIssue(p) &&
+      (p.binder.subjectivities || []).filter(IP.subjectivityBlocksIssue).length === 0 && !IP.issuePaymentPaid(p);
+  })[0];
+  check(!!clean, "the book has a bound policy with nothing blocking it except the first payment", "no bound policy is held only by payment");
+  check(IP.tryAutoIssue(clean.id).issued === false && IP.getPolicy(clean.id).status === "Bound", "a bound policy that is not paid is not issued by the system", "an unpaid policy was issued");
+  var noteCount = IP.getNotifications ? IP.getNotifications().length : 0;
+  var payRes = IP.recordPayment(clean.id, 1, { paidOn: today, method: "Bank transfer", reference: "R1" });
+  check(payRes.ok && payRes.issued === true && IP.getPolicy(clean.id).status === "Active", "recording the first payment issues a clean policy automatically", "payment did not issue it: " + JSON.stringify(payRes));
+  /* Over the limit: payment is recorded, but a person must check and issue. */
+  var big = IP.getPolicies().filter(function (p) {
+    return p.status === "Bound" && p.binder && !p.issueFailure && IP.daysBetween(today, p.binder.expiryDate) >= 0 &&
+      (p.binder.subjectivities || []).filter(IP.subjectivityBlocksIssue).length === 0 && !IP.issuePaymentPaid(p);
+  })[0];
+  IP._patchPolicy(big.id, function (p) { return Object.assign({}, p, { premium: IP.AUTO_ISSUE_PREMIUM_LIMIT + 1000 }); });
+  var tasksBefore = IP.getTasks().length;
+  var bigRes = IP.recordPayment(big.id, 1, { paidOn: today, method: "Bank transfer", reference: "R2" });
+  check(bigRes.ok && bigRes.issued === false && IP.getPolicy(big.id).status === "Bound", "over the limit, a paid policy stays bound for a person to issue", "an over limit policy was issued automatically: " + JSON.stringify(bigRes));
+  check(IP.getTasks().length === tasksBefore + 1 && IP.getTasks().some(function (t) { return t.title.indexOf("Check and issue " + big.id) !== -1; }), "a task is raised for the person who must check and issue it", "no check and issue task was raised");
+  var manual = IP.issuePolicy(big.id, IP.makeAudit("Issue", "Checked, issuing"));
+  check(IP.getPolicy(big.id).status === "Active", "a person can issue it by hand", "manual issue failed: " + JSON.stringify(manual));
+  /* A person may also issue before the payment arrives. */
+  var early = IP.getPolicies().filter(function (p) {
+    return p.status === "Bound" && p.binder && !p.issueFailure && IP.daysBetween(today, p.binder.expiryDate) >= 0 &&
+      (p.binder.subjectivities || []).filter(IP.subjectivityBlocksIssue).length === 0 && !IP.issuePaymentPaid(p);
+  })[0];
+  IP.issuePolicy(early.id, IP.makeAudit("Issue", "Customer confirmed payment by phone"));
+  var earlyAfter = IP.getPolicy(early.id);
+  check(earlyAfter.status === "Active" && earlyAfter.history.some(function (h) { return h.type === "Issuance" && /before the first payment/.test(h.detail || ""); }), "issuing by hand before payment works and is noted in the history", "manual early issue failed or was not noted");
+
+  /* The Tasks page. */
+  var tasksTxt = renderText("tasks");
+  ["My reminders", "Assigned to others", "New task", "Open tasks"].forEach(function (n) {
+    check(tasksTxt.indexOf(n) !== -1, 'the Tasks page shows "' + n + '"', 'the Tasks page is missing "' + n + '"');
+  });
+
+  /* Policy page: billing on the premium tab, and the broker check on an open condition. */
+  var probe = stubPAS();
+  var pid = probe.getPolicies().filter(function (p) { return p.status === "Active" && p.producer !== "Direct" && probe.billingPlanOf(p).key !== "full"; })[0].id;
+  var premTxt = renderText("policy-detail", "?policy=" + pid + "&tab=premium");
+  check(premTxt.indexOf("Billing plan and payments") !== -1 && premTxt.indexOf("Payments by month") !== -1 && /EMI, (6|12) months/.test(premTxt), "the premium tab shows the billing plan, the instalments and payments by month", "the premium tab lacks the billing plan or payments by month");
+  var env = buildEnv("policy-detail", "?policy=" + pid + "&tab=cover", "Super Admin");
+  vm.createContext(env);
+  CORE.forEach(function (f) { vm.runInContext(fs.readFileSync(f, "utf8"), env, { filename: f }); });
+  env.PAS.addPolicyCondition(pid, { conditionType: env.PAS.CONDITION_TYPES[0], text: "Send the engineer report", dueDate: env.PAS.addDays(env.PAS.todayISO(), 10), consequence: env.PAS.CONDITION_CONSEQUENCES[0] });
+  vm.runInContext(fs.readFileSync("assets/js/pages/policy-detail.js", "utf8"), env, { filename: "policy-detail" });
+  var condTxt = env._pageContent.textContent.replace(/\s+/g, " ");
+  check(condTxt.indexOf("Check with broker") !== -1 && condTxt.indexOf("Not received") !== -1, "an open condition shows its documents status and a quick check with the broker", "an open condition lacks the broker check or the documents status");
 })();
 
 console.log(

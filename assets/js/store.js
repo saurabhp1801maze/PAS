@@ -1645,7 +1645,7 @@ var CLAIMS_BY_ID = {
      current-month written premium the on-time new business it would genuinely already have,
      instead of undercounting it because nothing ever simulated their "Issue" click. */
   function backfillOverdueIssuance(p) {
-    if (p.status !== "Bound" || p.effectiveDate > todayISO() || !issueGatesPass(p)) return;
+    if (p.status !== "Bound" || p.effectiveDate > todayISO() || !issueGatesPass(p, true)) return;
     p.history.push({
       id: uid("TXN"), seq: p.history.length + 1, date: p.effectiveDate, recordedAt: p.effectiveDate + "T09:30:00.000Z",
       type: "Issuance", status: "Completed", user: "System",
@@ -1799,12 +1799,13 @@ var CLAIMS_BY_ID = {
     "servicing-desk": [["GET", "/api/v1/service-requests", "Servicing ledger"], ["POST", "/api/v1/policies/{policyId}/service-requests", "Logs a request against the SLA"]],
     "transfer-desk": [["GET", "/api/v1/transfers?status=requested", "Transfer requests awaiting a decision"], ["POST", "/api/v1/policies/{policyId}/transfers", "Records a change of named insured, preserving continuity"]],
     workbench: [["GET", "/api/v1/transactions", "The full append-only ledger, read-only"]],
-    registry: [["GET", "/api/v1/policies", "Cursor-paged, tenant-scoped register"]],
+    tasks: [["GET", "/api/v1/tasks", "Reminders and assigned work"], ["POST", "/api/v1/tasks", "Creates a reminder or assigns a task"], ["PATCH", "/api/v1/tasks/{taskId}", "Marks a task done or reopens it"]],
+    registry: [["GET", "/api/v1/policies", "Cursor-paged, tenant-scoped register; filter by plan= and payment="]],
     brokers: [["GET", "/api/v1/policies?producer={name}", "Every record placed through one broker"]],
     mgas: [["GET", "/api/v1/policies?mga={name}", "Every record bound through one MGA"]],
     carriers: [["GET", "/api/v1/policies?carrier={name}", "Every record written on one carrier's paper"]],
     customers: [["GET", "/api/v1/policies?holder={name}", "Every record for one named insured"]],
-    detail: [["GET", "/api/v1/policies/{policyId}", "Aggregate + ETag"], ["GET", "/api/v1/policies/{policyId}/transactions", "Ledger in seq order"], ["POST", "/api/v1/policies/{policyId}/documents", "Renders and stores a new version"]],
+    detail: [["GET", "/api/v1/policies/{policyId}", "Aggregate + ETag"], ["GET", "/api/v1/policies/{policyId}/transactions", "Ledger in seq order"], ["POST", "/api/v1/policies/{policyId}/documents", "Renders and stores a new version"], ["POST", "/api/v1/policies/{policyId}/payments", "Records that an instalment was received; issues a bound policy if it is eligible"], ["POST", "/api/v1/policies/{policyId}/follow-ups", "Logs a follow-up email about a payment, a condition or a decision"]],
     documents: [["GET", "/api/v1/documents", "Document metadata across the book"]],
     loyalty: [["GET", "/api/v1/loyalty", "Every active policy's computed tier and score"], ["GET", "/api/v1/loyalty/criteria", "The current weight table — what earns points and how much"]],
     terms: [["GET", "/api/v1/products/{product}/terms", "The current clause set for a product, edits included"], ["PUT", "/api/v1/products/{product}/terms/{clauseId}", "Saves an edited clause"]],
@@ -1867,7 +1868,7 @@ var CLAIMS_BY_ID = {
      gone. Admin Configuration is its own trailing group so it always renders last, below every
      other section, matching where an admin/settings entry conventionally sits. */
   PAS.NAV = [
-    { label: "Workspace", items: [["dashboard", "Dashboard", "layout-dashboard", "index.html"], ["approvals", "Pending approvals", "inbox", "approvals.html"]] },
+    { label: "Workspace", items: [["dashboard", "Dashboard", "layout-dashboard", "index.html"], ["approvals", "Pending approvals", "inbox", "approvals.html"], ["tasks", "Tasks", "check-square", "tasks.html"]] },
     { label: "Decision desks", items: [
       // ["uw-desk", "Issue Policy", "clipboard-check", "underwriting.html"],
       // ["issue-desk", "Issue", "stamp", "issue.html"],
@@ -1928,6 +1929,7 @@ var CLAIMS_BY_ID = {
     carriers: { nav: "carriers", title: "Records / Reinsurer" },
     customers: { nav: "customers", title: "Records / Customers" },
     workbench: { nav: "workbench", title: "Records / Audit logs" },
+    tasks: { nav: "tasks", title: "Workspace / Tasks" },
     documents: { nav: "documents", title: "Records / Documents" },
     loyalty: { nav: "loyalty", title: "Records / Loyalty" },
     terms: { nav: "terms", title: "Records / Terms & Conditions" },
@@ -2280,7 +2282,7 @@ var CLAIMS_BY_ID = {
   PAS.getPolicies = loadPolicies;
   PAS.getPolicy = function (id) { return loadPolicies().find(function (p) { return p.id === id; }); };
   PAS.resetDemoData = function () {
-    try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem("pas.api.v1"); sessionStorage.removeItem(FLASH_KEY); } catch (e) { /* ignore */ }
+    try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem("pas.api.v1"); sessionStorage.removeItem(FLASH_KEY); ["pas.payments.v1", "pas.followups.v1", "pas.tasks.v1"].forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ }
     location.href = "index.html";
   };
   /* The record's real lifecycle status (7 values) is what every rule in this app keys off of —
@@ -2335,11 +2337,13 @@ var CLAIMS_BY_ID = {
      subjectivity is cleared — `doIssue` runs on its own. PAS.issuePolicy stays as a manual
      fallback for the Issue desk button, for the rare case gates were true but nothing triggered
      the automatic path (e.g. a subjectivity satisfied through a channel other than this app). */
-  function issueGatesPass(p) {
+  function issueGatesPass(p, ignorePayment) {
     if (p.status !== "Bound" || !p.binder) return false;
     /* A failed issue is never retried unattended: someone has to check it first. */
     if (p.issueFailure) return false;
     if (daysBetween(todayISO(), p.binder.expiryDate) < 0) return false;
+    /* Not paid, not issued: the first payment has to be in before the system issues on its own. */
+    if (!ignorePayment && PAS.issuePaymentPaid && !PAS.issuePaymentPaid(p)) return false;
     return ((p.binder.subjectivities || []).filter(blocksIssue)).length === 0;
   }
   PAS.issueGatesPass = issueGatesPass;
@@ -2348,12 +2352,23 @@ var CLAIMS_BY_ID = {
      policy_condition at issue instead. */
   function blocksIssue(s) { return !s.met && !s.waived && s.stage !== "post_bind"; }
   PAS.subjectivityBlocksIssue = blocksIssue;
-  /* A policy can clear every issue gate and still not auto-issue — premium above this line
-     needs a human to actually look at the file before the contract goes out the door. Same
-     $500K line the endorsement desk already uses for mandatory Carrier-level approval, so
-     "large enough that automation alone isn't enough" means one consistent thing app-wide. */
-  PAS.AUTO_ISSUE_PREMIUM_LIMIT = Math.round(500000 * PREMIUM_SCALE);
+  /* A policy can clear every issue gate and still not auto-issue: premium above $1,000,000
+     needs a person to check the file and issue it, even once the payment is in. */
+  PAS.AUTO_ISSUE_PREMIUM_LIMIT = 1000000;
   PAS.requiresManualIssue = function (p) { return (p.premium || 0) > PAS.AUTO_ISSUE_PREMIUM_LIMIT; };
+  /* Issues a bound policy on its own if every gate passes and the premium is within the automatic
+     limit. Returns whether it issued, and if not, every reason a person still has to act. */
+  PAS.tryAutoIssue = function (id) {
+    var p = PAS.getPolicy(id), reasons = [];
+    if (!p || p.status !== "Bound") return { issued: false, reasons: ["The policy is not bound."] };
+    if (PAS.issuePaymentPaid && !PAS.issuePaymentPaid(p)) reasons.push("The first payment has not been received.");
+    if (p.issueFailure) reasons.push("A previous issue failed and needs checking.");
+    PAS.issueBlockers(p).forEach(function (r) { reasons.push(r); });
+    if (PAS.requiresManualIssue(p)) reasons.push("Premium " + PAS.money(p.premium) + " is over the " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + " automatic limit, so a person has to check and issue it.");
+    if (reasons.length) return { issued: false, reasons: reasons };
+    patch(id, function (q) { return doIssue(q, true); });
+    return { issued: true, reasons: [] };
+  };
   function doIssue(p, automated) {
     var t = pushTxn(p, {
       date: todayISO(), type: "Issuance",
@@ -2450,7 +2465,9 @@ var CLAIMS_BY_ID = {
   PAS.issuePolicy = function (id, audit) {
     return patch(id, function (p) {
       if (PAS.issueFailureOpen(p)) return p;
+      var unpaid = PAS.issuePaymentPaid && !PAS.issuePaymentPaid(p);
       var issued = doIssue(p, false);
+      if (unpaid) issued.history[issued.history.length - 1].detail += " Issued by hand before the first payment was received.";
       if (!audit) return issued;
       var last = issued.history[issued.history.length - 1];
       return Object.assign({}, issued, {

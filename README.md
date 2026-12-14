@@ -154,6 +154,7 @@ The activity feed in the demo shows: **request → response → event → consum
 | **Admin Configuration** | Roles, permissions and invited users — Super Admin/Admin see and manage everything, Broker/MGA/Carrier are scoped to their own book by default, and all are fully editable (plus custom roles). Client-side only: no real auth, server-side enforcement, or email delivery — see the callout on the screen itself. |
 | **Decision desks** | Issue, Endorsement, Cancellation, Reinstatement, Renewal, Transfer, Servicing |
 | **Audit logs** | Every policy transaction across the book, read-only (no submission, underwriting, bind or servicing rows) |
+| **Tasks** | Personal reminders and work assigned to other people; follow-up emails can add a reminder to chase |
 | **Records** | Policy register (PAS-owned) plus Brokers / MGA / Reinsurers / Customers reference screens, each now with its own loss-ratio/commission view for context — the underlying revenue still isn't a PAS-owned number, see below |
 | **Integration** | **Import quote** turns a pasted rating-engine quote into a real policy |
 | **Invoice / Policy document** | Generated per policy from the Documents tab — itemized invoice and full printable policy document |

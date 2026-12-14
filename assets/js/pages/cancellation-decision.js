@@ -198,7 +198,7 @@
       noticePeriodWrap.appendChild(ui.kv({ k: "Provided", v: q.noticeProvided + " days", what: dnoc.served ? "From DNOC served date." : "Between today and the effective date." }));
       if (dnoc.required) noticePeriodWrap.appendChild(ui.kv({ k: "Pending days", v: dnoc.pendingDays + " days", what: "Countdown after DNOC is served. Zero = ready to cancel." }));
       right.push(noticePeriodWrap);
-      right.push(ui.decisionTrailSide(PAS.decisionTrailFor(p, txnId)));
+      right.push(ui.decisionTrailSide(PAS.decisionTrailFor(p, txnId), p));
 
       function flash(action) {
         return { title: action + " recorded", detail: p.id + " · " + txnId, tone: action === "Approve" ? "red" : action === "Decline" ? "amber" : "blue" };

@@ -571,7 +571,7 @@
         { label: expiringSoonWindow ? "Policies expiring in 30 days" : "Policies expiring in period", value: expiring, tone: expiring > 0 ? "amber" : "gray", href: "renewal.html", tip: expiringSoonWindow ? "Active policies whose term ends within the next 30 days." : ("Active policies whose term ends " + periodNote + ".") },
         { label: "Pending endorsement requests", value: endorsementPending, tone: endorsementPending > 0 ? "amber" : "gray", href: "endorsement.html" },
         { label: "Pending approvals", value: pending.length, tone: "red", href: "approvals.html", tip: "Transactions awaiting approval now; underwriting referrals are handled separately." },
-        { label: "Bound, awaiting automatic issuance", value: bound.length, tone: bound.length > 0 ? "amber" : "gray", href: "issue.html", tip: "Bound policies waiting for automatic issuance after all blockers are cleared." },
+        { label: "Bound, awaiting automatic issuance", value: bound.length, tone: bound.length > 0 ? "amber" : "gray", href: "issue.html", tip: "Bound policies waiting to issue. Each issues on its own once its first payment is received and nothing else blocks it, if the premium is within the automatic limit. Above that, or if blocked, a person issues it." },
       ])));
       kpiContainer.appendChild(ui.kpiSection({
         label: "Completed in selected period",

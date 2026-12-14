@@ -145,9 +145,75 @@
   /* ================= premium & commission =================
      Earned-basis performance, what each transaction wrote, how it earns month by month, and who
      is paid out of it: one tab instead of three. */
+  /* ---- billing plan and payments ---- */
+  function billingBlocks(policy, rerender) {
+    var plan = PAS.billingPlanOf(policy);
+    if (!plan) return [ui.callout("info", "Billing starts when the policy is issued. The billing plan, instalments and payments show here from then on.")];
+    var schedule = PAS.paymentSchedule(policy);
+    var paid = schedule.filter(function (r) { return r.paid; });
+    var overdue = schedule.filter(function (r) { return r.state === "Overdue"; });
+    var outstanding = schedule.filter(function (r) { return !r.paid; }).reduce(function (t, r) { return t + r.amount; }, 0);
+    var head = rKvs([
+      ["Billing plan", ui.pill(plan.isEmi ? "blue" : "gray", plan.label), "EMI splits the premium into equal monthly instalments, the first due on the start date. Full payment is one amount."],
+      ["Instalments paid", paid.length + " of " + schedule.length],
+      ["Premium collected", PAS.money(paid.reduce(function (t, r) { return t + r.amount; }, 0))],
+      ["Not paid yet", PAS.money(outstanding) + (overdue.length ? ", " + overdue.length + " overdue" : "")],
+    ]);
+    var table = ui.dataTable({
+      columns: ["Instalment", "Due", "Amount", "Status", "Paid on", "Last follow-up", ""],
+      rows: schedule.map(function (r) {
+        var last = PAS.lastFollowUp(policy.id, "payment", r.key);
+        var actions = ui.h("span", { style: { display: "inline-flex", gap: "6px", flexWrap: "wrap" } });
+        if (!r.paid) {
+          var rec = ui.h("button", { class: "btn small", type: "button" }, "Record payment");
+          rec.addEventListener("click", function () { ui.recordPaymentDrawer({ row: r, onDone: rerender }); });
+          actions.appendChild(rec);
+          actions.appendChild(ui.mailButton("Follow up", { policy: policy, kind: "payment", ctx: { instalment: r }, ref: r.key, onDone: rerender }));
+          var rem = ui.h("button", { class: "btn small", type: "button", title: "Add a task to chase this instalment" }, "Remind me");
+          rem.addEventListener("click", function () {
+            var t = PAS.addTask({ title: "Chase instalment " + r.no + " of " + r.of + " on " + policy.id, type: "reminder", due: PAS.addDays(PAS.todayISO(), 2), priority: "High", policyId: policy.id, source: "payment" });
+            ui.renderToast(t.ok ? { title: "Reminder set", detail: "See it on the Tasks page", tone: "blue" } : { title: "Could not set reminder", detail: t.error, tone: "red" });
+          });
+          actions.appendChild(rem);
+        }
+        return [r.of > 1 ? r.no + " of " + r.of : "Full premium", rDate(r.due), PAS.money(r.amount), ui.paymentStatePill(r), r.paidOn ? rDate(r.paidOn) : "—", last ? rDate(last.sentOn) : "—", actions];
+      }),
+      emptyText: "No instalments on this policy.",
+    });
+    var blocks = [head, table];
+    if (policy.status === "Bound") {
+      var firstPaid = PAS.issuePaymentPaid(policy);
+      var limit = PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT);
+      var note = firstPaid
+        ? (PAS.requiresManualIssue(policy) ? "The first payment is in, but the premium is over " + limit + ", so a person has to check the file and issue it on the Issue desk." : "The first payment is in. The policy issues automatically once nothing else blocks it.")
+        : "Bound, but not issued: the first payment has not been received. When it is recorded the policy issues automatically if the premium is within " + limit + " and nothing else blocks it. Above that, or if something blocks it, a person checks and issues it on the Issue desk. Someone can also issue by hand before payment.";
+      blocks.unshift(ui.callout(firstPaid ? "info" : "warn", note));
+    }
+    return [rBlock("Billing plan and payments", "How the premium is paid, and which instalments have come in.", blocks)];
+  }
+  /* What falls due in each month under the plan, and whether it has been paid. */
+  function monthlyBilling(policy) {
+    var plan = PAS.billingPlanOf(policy), schedule = PAS.paymentSchedule(policy);
+    var wrap = ui.h("div", { class: "mb-10" });
+    wrap.appendChild(ui.tipLabel({ text: "Payments by month" + (plan ? ", " + plan.label : ""), what: "Under the billing plan, what is due each month and whether it has been paid.", className: "label-11 block mb-9" }));
+    var byMonth = {}, order = [];
+    schedule.forEach(function (r) { var m = r.due.slice(0, 7); if (!byMonth[m]) { byMonth[m] = []; order.push(m); } byMonth[m].push(r); });
+    wrap.appendChild(ui.dataTable({
+      columns: ["Month", "Due", "Paid", "Status"],
+      rows: order.map(function (m) {
+        var rs = byMonth[m], due = rs.reduce(function (t, r) { return t + r.amount; }, 0), got = rs.filter(function (r) { return r.paid; }).reduce(function (t, r) { return t + r.amount; }, 0);
+        var all = rs.every(function (r) { return r.paid; }), late = rs.some(function (r) { return r.state === "Overdue"; });
+        return [m, PAS.money(due), PAS.money(got), ui.pill(all ? "green" : late ? "red" : "gray", all ? "Paid" : late ? "Not paid, overdue" : "Not due yet")];
+      }),
+      emptyText: "No payments are due on this policy.",
+    }));
+    return wrap;
+  }
+
   function premiumSection(policy, ctx) {
     var rec = ctx.rec;
     var body = [financialKpis(policy)];
+    billingBlocks(policy, ctx.rerender).forEach(function (n) { body.push(n); });
     body.push(rAnchor("policy_transaction_premium"));
     var written = rec.transactions.filter(function (t) { return t.written_premium_change != null; }).sort(function (a, b) { return b.seq - a.seq; });
     body.push(rBlock("Written premium by transaction", "What each transaction added to or took off the premium. A cancellation's figure is the premium returned. Open a row for its split by coverage.", ui.dataTable({
@@ -172,7 +238,7 @@
     if (rec.earned_premium.length) {
       body.push(ui.accordionSection({
         title: "Month by month", sub: rec.earned_premium.length + " movements",
-        body: [ui.dataTable({
+        body: [monthlyBilling(policy), ui.dataTable({
           columns: ["Month", "Coverage", "Earned in the month", "Unearned at month end"],
           rows: rec.earned_premium.map(function (r) { return [r.fiscal_period_id.replace(/^FP-/, ""), r.coverage_name, rMoney(r.earned_amount), rMoney(r.unearned_amount)]; }),
         })],
@@ -226,27 +292,36 @@
     var brokerPct = policy.premium ? brokerShare / policy.premium : 0;
     var mgaPct = policy.premium ? mgaShare / policy.premium : 0;
 
-    var bar = ui.h("div", { class: "split-bar" }, [
-      ui.h("div", { class: "split-seg carrier", style: { width: (carrierPct * 100) + "%" } }, carrierPct > 0.12 ? pct(carrierPct) : ""),
-      ui.h("div", { class: "split-seg broker", style: { width: (brokerPct * 100) + "%" } }, brokerPct > 0.06 ? pct(brokerPct) : ""),
-      ui.h("div", { class: "split-seg mga", style: { width: (mgaPct * 100) + "%" } }, mgaPct > 0.06 ? pct(mgaPct) : ""),
-    ]);
+    /* Every party paid out of the premium, largest share first, each linked to its own page. */
+    var parties = [
+      { cls: "carrier", name: "Carrier / reinsurer", who: policy.carrier, href: policy.carrier ? "carriers.html?carrier=" + encodeURIComponent(policy.carrier) : "", amount: carrierRetention, pct: carrierPct,
+        sub: pct(carrierPct) + " of premium" },
+      { cls: "broker", name: "Broker commission", who: direct ? "" : policy.producer, href: !direct && policy.producer ? "brokers.html?broker=" + encodeURIComponent(policy.producer) : "", amount: brokerShare, pct: brokerPct,
+        sub: direct ? "Direct business, no broker to pay" : pct(brokerPct) + " of premium" },
+      { cls: "mga", name: "MGA commission", who: split.hasMga ? policy.mga : "", href: split.hasMga && policy.mga ? "mgas.html?mga=" + encodeURIComponent(policy.mga) : "", amount: mgaShare, pct: mgaPct,
+        sub: split.hasMga ? pct(mgaPct) + " of premium" : "Written direct with the carrier, no MGA to pay" },
+    ].sort(function (x, y) { return y.amount - x.amount; });
+    var bar = ui.h("div", { class: "split-bar" }, parties.map(function (x, i) {
+      return ui.h("div", { class: "split-seg " + x.cls, style: { width: (x.pct * 100) + "%" }, title: x.name + ": " + money(x.amount) }, x.pct > (i === 0 ? 0.12 : 0.06) ? pct(x.pct) : "");
+    }));
 
-    function legendItem(dotClass, name, value, sub) {
+    function legendItem(x, rank) {
+      var nameEl = ui.h("span", { class: "split-legend-name" }, (rank + 1) + ". " + x.name);
+      var sub = ui.h("div", { class: "split-legend-sub" }, [document.createTextNode(x.sub + (x.who ? " · " : ""))]);
+      if (x.who) {
+        if (x.href) { var a = ui.h("a", { class: "erd-ref", href: x.href }, x.who); sub.appendChild(a); }
+        else sub.appendChild(document.createTextNode(x.who));
+      }
       return ui.h("div", { class: "split-legend-item" }, [
-        ui.h("span", { class: "split-legend-dot " + dotClass }),
-        ui.h("span", { class: "split-legend-name" }, name),
-        ui.h("div", { class: "split-legend-val" }, value),
-        ui.h("div", { class: "split-legend-sub" }, sub),
+        ui.h("span", { class: "split-legend-dot " + x.cls }),
+        nameEl,
+        ui.h("div", { class: "split-legend-val" }, money(x.amount)),
+        sub,
       ]);
     }
-    var legend = ui.h("div", { class: "split-legend" }, [
-      legendItem("carrier", "Carrier / reinsurer", money(carrierRetention), pct(carrierPct) + " · " + (policy.carrier || "—")),
-      legendItem("broker", "Broker commission", money(brokerShare), direct ? "Direct business — no broker to pay" : pct(brokerPct) + " of premium · " + policy.producer),
-      legendItem("mga", "MGA commission", money(mgaShare), split.hasMga ? pct(mgaPct) + " of premium · " + policy.mga : "Written direct with the carrier — no MGA to pay"),
-    ]);
+    var legend = ui.h("div", { class: "split-legend" }, parties.map(legendItem));
 
-    var panel = ui.panel({ title: "Premium split", what: "Who is actually paid on this policy's written premium." }, []);
+    var panel = ui.panel({ title: "Premium split", what: "Who is actually paid on this policy's written premium, largest share first. Open a name to see that party." }, []);
     var body = panel.querySelector(".panel-body");
     body.appendChild(bar);
     body.appendChild(legend);
@@ -1040,15 +1115,32 @@
       emptyText: "No notices are owed on this policy.", wrapCells: true,
     });
   }
+  /* The documents a condition rests on: the evidence it was met with, or a note that none has arrived. */
+  function conditionDocuments(policy, c) {
+    var docs = (policy.documents || []).filter(function (d) { return d.id === c.evidence_entity_id; });
+    if (docs.length) return ui.h("span", {}, docs.map(function (d) { return d.name; }).join(", "));
+    if (c.evidence_entity_id) return rId(c.evidence_entity_id);
+    return c.status === "open" ? ui.pill("amber", "Not received") : "—";
+  }
+  /* Quick check with the broker: an email to ask where an open condition stands and for its documents. */
+  function brokerCheck(policy, c, rerender) {
+    if (c.status !== "open") return "—";
+    var last = PAS.lastFollowUp(policy.id, "condition", c.policy_condition_id);
+    var cond = { conditionText: c.condition_text, dueDate: c.due_date, consequence: c.consequence };
+    var wrap = ui.h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } });
+    wrap.appendChild(ui.mailButton("Check with broker", { policy: policy, kind: "condition", ctx: { condition: cond }, ref: c.policy_condition_id, onDone: rerender }));
+    if (last) wrap.appendChild(ui.h("span", { class: "faint-note" }, "Last asked " + rDate(last.sentOn)));
+    return wrap;
+  }
   /* ---- conditions, with what each applies to ---- */
   function recConditions(rec, policy, rerender) {
     var body = [rAnchor("policy_condition")];
     body.push(ui.dataTable({
-      columns: ["Condition", "Type", "Due", "If not met", "Applies to", "Status", "Evidence or waiver", "Evidence document", "Approval", "By", "When"],
+      columns: ["Condition", "Type", "Due", "If not met", "Applies to", "Status", "Evidence or waiver", "Documents", "Approval", "By", "When", "Broker check"],
       rows: rec.conditions.map(function (c) {
         var scope = c.scopes.length ? c.scopes.map(function (s) { return s.policy_coverage_id || s.risk_object_id || s.risk_schedule_id; }).join(", ") : "Whole policy";
         return [c.condition_text + (c.source_quote_condition_id ? " (from the quote)" : ""), rWord(c.condition_type), rDate(c.due_date), rWord(c.consequence), scope, rStatus(c.status),
-          c.waiver_reason || c.evidence || "—", rId(c.evidence_entity_id), rId(c.approval_request_id), c.waived_by || c.verified_by || c.created_by || "—", rDate(c.satisfied_at || c.waived_at || c.created_at)];
+          c.waiver_reason || c.evidence || "—", conditionDocuments(policy, c), rId(c.approval_request_id), c.waived_by || c.verified_by || c.created_by || "—", rDate(c.satisfied_at || c.waived_at || c.created_at), brokerCheck(policy, c, rerender)];
       }),
       emptyText: "No conditions on this policy.", wrapCells: true,
     }));

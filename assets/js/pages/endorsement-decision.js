@@ -117,7 +117,7 @@
       effWrap.appendChild(row);
     });
     right.push(effWrap);
-    right.push(ui.decisionTrailSide(PAS.decisionTrailFor(p, h.id)));
+    right.push(ui.decisionTrailSide(PAS.decisionTrailFor(p, h.id), p));
 
     function flash(action) {
       return { title: action + " recorded", detail: p.id + " · " + h.id, tone: action === "Decline" ? "red" : action === "Approve" ? "green" : "blue" };

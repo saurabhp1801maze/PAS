@@ -1,7 +1,8 @@
 /* Ported from IssueList in the original App.jsx, then extended: issuance is automated (see
    PAS.decide / PAS.toggleSubjectivity in store.js) — a Bound policy only ever sits here waiting
-   because either (a) a subjectivity is still unmet, or (b) it's large enough to require a human
-   look even with every gate clear (PAS.requiresManualIssue). The second panel below is the other
+   because (a) the first payment has not been received, (b) a subjectivity is still unmet, or
+   (c) it is over the automatic limit and needs a human look even with every gate clear
+   (PAS.requiresManualIssue). Receiving the payment triggers the automatic issue where allowed. The second panel below is the other
    half of that story: proof the automated pipeline actually ran, not just a claim that it would. */
 (function () {
   "use strict";
@@ -20,8 +21,9 @@
     var rows = q.map(function (p) {
       var unmet = ((p.binder && p.binder.subjectivities) || []).filter(PAS.subjectivityBlocksIssue).length;
       var highValue = unmet === 0 && PAS.requiresManualIssue(p);
-      var reason = p.issueFailure ? "failed" : unmet > 0 ? "blocked" : highValue ? "review" : "ready";
-      return { p: p, unmet: unmet, highValue: highValue, reason: reason };
+      var unpaid = !PAS.issuePaymentPaid(p);
+      var reason = p.issueFailure ? "failed" : unpaid ? "payment" : unmet > 0 ? "blocked" : highValue ? "review" : "ready";
+      return { p: p, unmet: unmet, highValue: highValue, unpaid: unpaid, reason: reason };
     });
     var recent = PAS.autoIssuedSince(policies, Date.now() - 24 * 3600000);
 
@@ -33,17 +35,18 @@
     }));
     page.appendChild(ui.kpiRow([
       { label: "Awaiting issue", value: q.length, tone: "amber", tip: "Bound with no formal contract yet." },
+      { label: "Awaiting payment", value: rows.filter(function (r) { return r.unpaid; }).length, tone: "amber", tip: "Bound, but the first payment has not been received. It is not issued until it is, unless someone issues it by hand.", why: "Issue is automatic once the payment is in and the premium is within " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + "." },
       { label: "Blocked", value: rows.filter(function (r) { return r.reason === "blocked"; }).length, tone: "red", tip: "An outstanding subjectivity prevents issue.", why: "Live cover with unmet conditions is the riskiest state in the book." },
       { label: "Issue failed", value: rows.filter(function (r) { return r.reason === "failed"; }).length, tone: "red", tip: "The issue run did not finish. Check the failure, then issue." },
       { label: "Needs review", value: rows.filter(function (r) { return r.reason === "review"; }).length, tone: "indigo", tip: "Every gate cleared, but premium is over " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + " — the pipeline holds it for a human to confirm rather than issuing it unattended." },
       { label: "Premium bound", value: PAS.moneyShort(q.reduce(function (s, x) { return s + x.premium; }, 0)), tip: "Premium on risk under binders." },
     ]));
 
-    var reasonPill = { failed: ui.pill("red", "Issue Failed", "x-circle"), blocked: ui.pill("red", "Blocked", "alert-triangle"), review: ui.pill("indigo", "High value — review", "clock"), ready: ui.pill("green", "Ready", "check-circle-2") };
+    var reasonPill = { payment: ui.pill("amber", "Awaiting payment", "clock"), failed: ui.pill("red", "Issue Failed", "x-circle"), blocked: ui.pill("red", "Blocked", "alert-triangle"), review: ui.pill("indigo", "High value — review", "clock"), ready: ui.pill("green", "Ready", "check-circle-2") };
 
     page.appendChild(ui.tipLabel({ text: "AWAITING ISSUE (" + rows.length + ")", what: "Bound policies with no formal contract yet — auto-issues the instant nothing is left blocking it.", className: "label-11 block mb-9" }));
     var awaitingTable = ui.sortableTable({
-      storageKey: "pas.issue-desk.columns.v1",
+      storageKey: "pas.issue-desk.columns.v2",
       pageSize: 10,
       columns: [
         { key: "record", label: "Policy", locked: true, sortValue: function (r) { return r.p.id; }, cell: function (r) { return ui.cellId(r.p.id); } },
@@ -53,6 +56,7 @@
         { key: "expires", label: "Expires", what: "When provisional cover lapses.", rule: "Issuing after binder expiry is not permitted — the risk must be re-bound.", sortValue: function (r) { return r.p.binder.expiryDate; }, cell: function (r) { return r.p.binder.expiryDate; } },
         { key: "premium", label: "Premium", what: "Annual premium as bound.", sortValue: function (r) { return r.p.premium || 0; }, cell: function (r) { return PAS.money(r.p.premium); } },
         { key: "gates", label: "Gates", what: "How many of the five issue preconditions pass.", sortValue: function (r) { return r.unmet; }, cell: function (r) { return r.unmet === 0 ? ui.pill("green", "5/5") : ui.pill("red", (5 - r.unmet) + "/5"); } },
+        { key: "payment", label: "First payment", what: "Whether the first instalment has been received.", sortValue: function (r) { return r.unpaid ? 0 : 1; }, cell: function (r) { return r.unpaid ? ui.pill("amber", "Not received") : ui.pill("green", "Received"); } },
         { key: "reason", label: "Status", what: "Why this policy hasn't auto-issued.", sortValue: function (r) { return r.reason; }, cell: function (r) { return reasonPill[r.reason]; } },
       ],
       trailingColumn: { cell: function () { return ui.cellOpen("Open"); } },

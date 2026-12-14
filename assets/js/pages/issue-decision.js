@@ -25,8 +25,13 @@
       { label: "Compliance & sanctions clear", ok: true, why: "Screening returned no hits." },
       { label: "Document template available", ok: true, why: "Schedule and certificate templates resolved for this product." },
     ];
+    /* Payment is not one of the five hard gates: a person may still issue by hand before the money
+       arrives. It only decides whether the system issues on its own. */
+    var paid = PAS.issuePaymentPaid(p);
+    var firstDue = (PAS.paymentSchedule(p) || [])[0] || null;
+    gates.push({ label: "First payment received", ok: paid, soft: true, why: paid ? "The first instalment is in." : "Not received" + (firstDue ? ": " + PAS.money(firstDue.amount) + " due " + PAS.fmtDate(firstDue.due) : "") + ". The system will not issue on its own until it is." });
     var failure = p.issueFailure;
-    var canIssue = gates.every(function (g) { return g.ok; });
+    var canIssue = gates.every(function (g) { return g.ok || g.soft; });
 
     var page = ui.h("div", {});
     page.appendChild(ui.backLink("Issue desk", function () { location.href = "issue.html"; }));
@@ -35,6 +40,25 @@
     var left = [];
     if (failure) {
       left.push(ui.h("div", { class: "mb-12" }, ui.callout("bad", failure.step + " failed on " + PAS.fmtDate(failure.failedOn) + ". " + failure.reason + " " + failure.check)));
+    }
+    if (!paid) {
+      var payBox = ui.h("div", { class: "mb-12" });
+      payBox.appendChild(ui.callout("warn", "Bound, but the first payment has not been received, so it will not issue on its own. " + (PAS.requiresManualIssue(p) ? "The premium is also over the " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + " automatic limit, so a person has to issue it. " : "Once the payment is recorded it issues automatically if nothing else blocks it. ") + "Meanwhile you can email to ask what to do, set a reminder, or issue by hand."));
+      var payActs = ui.h("div", { class: "mt-9", style: { display: "flex", flexWrap: "wrap", gap: "9px" } });
+      if (firstDue) {
+        var recBtn = ui.h("button", { class: "btn small tone-green", type: "button" }, "Record payment");
+        recBtn.addEventListener("click", function () { ui.recordPaymentDrawer({ row: firstDue, onDone: function () { render(); } }); });
+        payActs.appendChild(recBtn);
+        payActs.appendChild(ui.mailButton("Email about payment", { policy: p, kind: "payment", ctx: { instalment: firstDue }, ref: firstDue.key, onDone: render }));
+      }
+      var remBtn = ui.h("button", { class: "btn small", type: "button" }, "Remind me");
+      remBtn.addEventListener("click", function () {
+        var r = PAS.addTask({ title: "Chase first payment on " + p.id, type: "reminder", due: PAS.addDays(PAS.todayISO(), 2), priority: "High", policyId: p.id, source: "payment" });
+        ui.renderToast(r.ok ? { title: "Reminder set", detail: "Chase first payment on " + p.id + " in 2 days", tone: "blue" } : { title: "Could not set reminder", detail: r.error, tone: "red" });
+      });
+      payActs.appendChild(remBtn);
+      payBox.appendChild(payActs);
+      left.push(payBox);
     }
     left.push(ui.tipLabel({ text: "Issue gates", what: "Every gate must pass before a policy can be issued.", rule: "Issue is blocked, not warned — an unmet gate disables the button.", className: "label-11 block mb-10" }));
     gates.forEach(function (g) {
@@ -105,7 +129,7 @@
     });
     right.push(effWrap);
     if (!canIssue) right.push(ui.h("div", { class: "mt-12" }, ui.callout("bad", "Issue is blocked. Cover stays provisional under the binder until every gate clears.")));
-    right.push(ui.decisionTrailSide(PAS.decisionTrailFor(p, null)));
+    right.push(ui.decisionTrailSide(PAS.decisionTrailFor(p, null), p));
 
     function flash(action) {
       return { title: action + " recorded", detail: p.id, tone: action === "Issue" ? "green" : "blue" };
@@ -134,7 +158,7 @@
         var b = ui.h("button", { class: "btn tone-primary", type: "button", disabled: !canIssue }, "Check & issue");
         b.addEventListener("click", function () { PAS.promptCheckAndIssue(p, function () { ui.flashThenGo("issue.html", flash("Issue")); }); });
         return b;
-      })() : ui.confirmable(p.id, "—", "Issue", { label: "Issue policy & generate documents", tone: "primary", icon: "file-check-2", onRun: doIssue, disabled: !canIssue, disabledReason: unmet.length ? ("Outstanding subjectivity: " + unmet.map(function (s) { return s.label; }).join(", ")) : "An issue gate has not passed." }),
+      })() : ui.confirmable(p.id, "—", "Issue", { label: paid ? "Issue policy & generate documents" : "Issue anyway (payment not received)", tone: "primary", icon: "file-check-2", onRun: doIssue, disabled: !canIssue, disabledReason: unmet.length ? ("Outstanding subjectivity: " + unmet.map(function (s) { return s.label; }).join(", ")) : "An issue gate has not passed." }),
       ui.confirmable(p.id, "—", "Escalate", { label: "Escalate", icon: "arrow-up-right", showCategory: true, onRun: hold("Escalate") }),
       ui.confirmable(p.id, "—", "Request More Information", { label: "Request more information", icon: "corner-up-left", showCategory: true, onRun: hold("Request More Information") }),
     ]));

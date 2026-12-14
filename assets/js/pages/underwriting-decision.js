@@ -68,7 +68,7 @@
     var held = p.history.find(function (x) { return x.type === "Underwriting" && x.status === "Pending"; });
     var txnNo = held ? held.id : "—";
 
-    var trailWrap = ui.decisionTrailSide(PAS.decisionTrailFor(p, held && held.id));
+    var trailWrap = ui.decisionTrailSide(PAS.decisionTrailFor(p, held && held.id), p);
     right.push(trailWrap);
 
     function flash(action) {

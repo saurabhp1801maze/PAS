@@ -1081,5 +1081,255 @@
   };
 
 
+  /* =============================================================================
+     SECTION — Billing plans, payments, follow-up mail and tasks
+     The Billing module owns real payments; the prototype derives a plan and a schedule from each
+     policy so the team can see, month by month, what was due and what has come in, and chase the
+     rest. Recorded payments, sent follow-ups and tasks are kept for the demo session.
+     ============================================================================= */
+  var PAYMENTS_KEY = "pas.payments.v1", FOLLOWUPS_KEY = "pas.followups.v1", TASKS_KEY = "pas.tasks.v1";
+  function readStore(key, fallback) {
+    var raw;
+    try { raw = sessionStorage.getItem(key); } catch (e) { raw = null; }
+    if (raw) { try { var v = JSON.parse(raw); if (v && typeof v === "object") return v; } catch (e) { /* fall through */ } }
+    return fallback;
+  }
+  function writeStore(key, value) {
+    try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
+  }
+  function hashText(s) {
+    var h = 0; s = String(s || "");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  function addMonthsISO(iso, n) {
+    var d = new Date(iso + "T00:00:00Z");
+    var day = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + n);
+    var last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(day, last));
+    return d.toISOString().slice(0, 10);
+  }
+  PAS.addMonths = addMonthsISO;
+
+  /* ---- billing plan: full payment, or EMI (equal monthly instalments) ---- */
+  PAS.BILLING_PLANS = {
+    full: { label: "Full payment", instalments: 1 },
+    emi6: { label: "EMI, 6 months", instalments: 6 },
+    emi12: { label: "EMI, 12 months", instalments: 12 },
+  };
+  PAS.billingPlanOf = function (p) {
+    if (!p || ["Referred", "Declined"].indexOf(p.status) !== -1 || !(p.premium > 0) || !p.effectiveDate) return null;
+    var key = PAS.BILLING_PLANS[p.billingPlan] ? p.billingPlan : (function () { var n = hashText(p.id) % 10; return n < 4 ? "full" : n < 8 ? "emi12" : "emi6"; })();
+    var spec = PAS.BILLING_PLANS[key];
+    return { key: key, label: spec.label, instalments: spec.instalments, isEmi: key !== "full", premium: p.premium };
+  };
+  /* The date billing stopped: the day a cancellation took effect, or the end of the term. */
+  function billingEndOf(p) {
+    if (p.status === "Cancelled") {
+      var cx = (p.history || []).filter(function (h) { return h.type === "Cancellation" && h.status === "Completed"; }).pop();
+      if (cx && cx.date) return cx.date;
+    }
+    return p.expirationDate || null;
+  }
+  function cancelledForNonPayment(p) {
+    return p.status === "Cancelled" && (p.history || []).some(function (h) { return h.type === "Cancellation" && h.status === "Completed" && h.meta && h.meta.reason === "Non-Payment"; });
+  }
+  function paymentKey(policyId, no) { return policyId + "#" + no; }
+  PAS.getPaymentRecords = function () { return readStore(PAYMENTS_KEY, {}); };
+
+  /* One row per instalment: due date, amount, and whether it has been paid. An instalment before
+     today is paid unless the policy shows trouble collecting it; a later one is simply not due yet. */
+  PAS.paymentSchedule = function (p) {
+    var plan = PAS.billingPlanOf(p);
+    if (!plan) return [];
+    var n = plan.instalments, total = Math.round(p.premium * 100), base = Math.floor(total / n), rest = total - base * n;
+    var today = todayISO(), saved = PAS.getPaymentRecords(), endsOn = billingEndOf(p), nonPay = cancelledForNonPayment(p);
+    var rows = [];
+    for (var i = 0; i < n; i++) {
+      var due = i === 0 ? p.effectiveDate : addMonthsISO(p.effectiveDate, i);
+      if (i > 0 && endsOn && due > endsOn) break;
+      var amount = (base + (i === n - 1 ? rest : 0)) / 100;
+      var key = paymentKey(p.id, i + 1), rec = saved[key], paidOn = null;
+      /* A bound policy is not billed past its first payment until it is issued. Its first payment is
+         in already when something else is what holds it: a failed issue, an open condition, an expired
+         binder or a premium over the automatic limit; otherwise it is the payment it is waiting for. */
+      var boundLater = p.status === "Bound" && i > 0;
+      if (rec) paidOn = rec.paidOn;
+      else if (p.status === "Bound") {
+        var held = p.issueFailure || ((p.binder && p.binder.subjectivities) || []).length > 0 || PAS.requiresManualIssue(p);
+        if (i === 0 && held && hashText(key) % 100 < 70) paidOn = addDays(p.binder && p.binder.boundOn ? p.binder.boundOn : due, 1) > today ? today : addDays(p.binder && p.binder.boundOn ? p.binder.boundOn : due, 1);
+      } else if (due <= today) {
+        var unpaidTail = nonPay && endsOn && due >= addDays(endsOn, -45);
+        var roll = hashText(key) % 100;
+        if (!unpaidTail && roll >= 10) paidOn = addDays(due, roll % 5) > today ? today : addDays(due, roll % 5);
+      }
+      var paid = !!paidOn;
+      var daysLate = !paid && !boundLater && due < today ? daysBetween(due, today) : 0;
+      rows.push({
+        key: key, policyId: p.id, no: i + 1, of: n, due: due, amount: amount, paid: paid, paidOn: paidOn,
+        method: rec ? rec.method : null, reference: rec ? rec.reference : null, recorded: !!rec,
+        state: paid ? "Paid" : daysLate > 0 ? "Overdue" : "Upcoming", daysLate: daysLate, plan: plan.label, planKey: plan.key,
+      });
+    }
+    return rows;
+  };
+  /* A bound policy issues only after its first payment: this says whether that payment is in. */
+  PAS.issuePaymentPaid = function (p) {
+    var first = PAS.paymentSchedule(p)[0];
+    return !first || first.paid;
+  };
+  /* Where a policy stands on payment, for the register: paid up, not paid, or overdue. */
+  PAS.paymentStatusOf = function (p) {
+    var plan = PAS.billingPlanOf(p);
+    if (!plan) return { key: "none", label: "No billing yet", paid: 0, total: 0, outstanding: 0 };
+    var rows = PAS.paymentSchedule(p);
+    var paid = rows.filter(function (r) { return r.paid; }).length;
+    var overdue = rows.filter(function (r) { return r.state === "Overdue"; });
+    var awaitingFirst = p.status === "Bound" && rows.length && !rows[0].paid;
+    var key = overdue.length ? "overdue" : awaitingFirst ? "unpaid" : "paid";
+    var outstanding = rows.filter(function (r) { return !r.paid && (r.due <= todayISO() || (p.status === "Bound" && r.no === 1)); }).reduce(function (t, r) { return t + r.amount; }, 0);
+    return { key: key, label: key === "paid" ? "Paid" : key === "overdue" ? "Overdue" : "Not paid", paid: paid, total: rows.length, outstanding: outstanding, plan: plan };
+  };
+  /* Every instalment across a list of policies, with the policy it belongs to. */
+  PAS.paymentRows = function (policies) {
+    var out = [];
+    (policies || []).forEach(function (p) {
+      PAS.paymentSchedule(p).forEach(function (r) { r.p = p; out.push(r); });
+    });
+    return out;
+  };
+  PAS.recordPayment = function (policyId, no, data) {
+    var p = PAS.getPolicy(policyId);
+    if (!p) return { ok: false, error: "Policy not found." };
+    var row = PAS.paymentSchedule(p).filter(function (r) { return r.no === Number(no); })[0];
+    if (!row) return { ok: false, error: "That instalment is not on this policy's schedule." };
+    if (row.paid) return { ok: false, error: "This instalment is already paid." };
+    var paidOn = (data && data.paidOn) || todayISO();
+    if (paidOn > todayISO()) return { ok: false, error: "The payment date cannot be in the future." };
+    var all = PAS.getPaymentRecords();
+    all[row.key] = { paidOn: paidOn, method: (data && data.method) || "Bank transfer", reference: (data && String(data.reference || "").trim()) || null, recordedBy: PAS.getActingIdentity ? PAS.getActingIdentity() : "" };
+    writeStore(PAYMENTS_KEY, all);
+    if (PAS.api && PAS.api.notify) PAS.api.notify({ kind: "event", tone: "green", title: "Payment received", detail: policyId + ", " + (row.of > 1 ? "instalment " + row.no + " of " + row.of : "full premium") + ", " + money(row.amount) });
+    /* Payment is what a bound policy was waiting for: issue it now if the system may, or say who has to. */
+    var outcome = null;
+    if (p.status === "Bound" && row.no === 1 && PAS.tryAutoIssue) {
+      outcome = PAS.tryAutoIssue(policyId);
+      if (PAS.api && PAS.api.notify) {
+        if (outcome.issued) PAS.api.notify({ kind: "event", tone: "green", title: "Policy issued automatically", detail: policyId + " was issued as soon as the payment came in." });
+        else PAS.api.notify({ kind: "event", tone: "amber", title: "Payment received, a person must issue", detail: policyId + ": " + outcome.reasons.join(" ") });
+      }
+      if (!outcome.issued) PAS.addTask({ title: "Check and issue " + policyId, type: "reminder", due: todayISO(), priority: "High", policyId: policyId, source: "payment", notes: outcome.reasons.join(" ") });
+    }
+    return { ok: true, issued: !!(outcome && outcome.issued), reasons: outcome ? outcome.reasons : [] };
+  };
+
+  /* ---- people and mail ---- */
+  function slugOf(name) { return String(name || "contact").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "contact"; }
+  PAS.emailOf = function (name) { return slugOf(name) + "@example.com"; };
+  /* Who to write to about a policy: the broker, or the MGA when it was written direct. */
+  PAS.mailRecipientOf = function (p) {
+    var name = p.producer && p.producer !== "Direct" ? p.producer : (p.mga || p.holder);
+    return { name: name, email: PAS.emailOf(name), role: p.producer && p.producer !== "Direct" ? "Broker" : (p.mga ? "MGA" : "Insured") };
+  };
+  function longDate(iso) { return iso ? PAS.fmtDate(iso) : "—"; }
+  /* One mail layout for every follow-up: a short lead for the kind of message, then the same policy
+     summary and sign-off, so a payment chase, a condition check and a decision update read alike. */
+  PAS.mailTemplate = function (kind, p, ctx) {
+    ctx = ctx || {};
+    var to = PAS.mailRecipientOf(p), me = PAS.getActingIdentity ? PAS.getActingIdentity() : "PAS team";
+    var subject, lead = [], facts = [["Policy", p.id], ["Insured", p.holder], ["Product", p.product]];
+    if (kind === "payment" && ctx.instalment) {
+      var r = ctx.instalment;
+      subject = "Payment follow-up: " + p.id + (r.of > 1 ? ", instalment " + r.no + " of " + r.of : ", premium") + " due " + longDate(r.due);
+      if (p.status === "Bound") {
+        lead.push("This policy is bound but we cannot issue it until the " + (r.of > 1 ? "first instalment" : "premium") + " below is received.");
+        lead.push("Please tell us when it will be paid, or how you would like us to proceed.");
+      } else {
+        lead.push("We have not yet received the " + (r.of > 1 ? "instalment" : "premium") + " below" + (r.daysLate ? ", now " + r.daysLate + " day" + (r.daysLate === 1 ? "" : "s") + " past its due date." : "."));
+        lead.push("Please confirm when it was paid, or let us know when we can expect it.");
+      }
+      facts.push(["Billing plan", r.plan], ["Amount", money(r.amount)], ["Due", longDate(r.due)]);
+      if (p.status === "Bound" && p.binder) facts.push(["Binder expires", longDate(p.binder.expiryDate)]);
+    } else if (kind === "condition" && ctx.condition) {
+      var c = ctx.condition;
+      subject = "Quick check: condition on " + p.id + ", due " + longDate(c.dueDate || c.due_date);
+      lead.push("One condition on this policy is still open. Could you confirm where it stands and send any supporting documents?");
+      facts.push(["Condition", c.conditionText || c.condition_text], ["Due", longDate(c.dueDate || c.due_date)], ["If not met", PAS.displayValue ? PAS.displayValue(c.consequence) : c.consequence]);
+    } else if (kind === "decision" && ctx.entry) {
+      var e = ctx.entry;
+      subject = "Decision update: " + (e.action || "Update") + " on " + p.id;
+      lead.push("A decision was recorded on this policy. The details are below for your records.");
+      facts.push(["Decision", e.action || "—"], ["Recorded by", e.user || "—"], ["Date", e.at ? longDate(String(e.at).slice(0, 10)) : "—"], ["Comment", e.comment || "—"]);
+    } else {
+      subject = "Policy " + p.id;
+      lead.push("Following up on the policy below.");
+    }
+    var body = "Dear " + to.name + ",\n\n" + lead.join("\n") + "\n\n" +
+      facts.map(function (f) { return f[0] + ": " + f[1]; }).join("\n") + "\n\nKind regards,\n" + me + "\nVikram & Sons";
+    return { to: to.email, toName: to.name, toRole: to.role, subject: subject, body: body };
+  };
+  PAS.getFollowUps = function () { return readStore(FOLLOWUPS_KEY, []); };
+  PAS.logFollowUp = function (data) {
+    var list = PAS.getFollowUps();
+    var item = { id: uid("FU"), policyId: data.policyId, kind: data.kind, ref: data.ref || null, to: data.to, subject: data.subject, sentOn: todayISO(), by: PAS.getActingIdentity ? PAS.getActingIdentity() : "" };
+    list.unshift(item);
+    writeStore(FOLLOWUPS_KEY, list.slice(0, 300));
+    if (PAS.api && PAS.api.notify) PAS.api.notify({ kind: "event", tone: "blue", title: "Follow-up logged", detail: data.subject });
+    return item;
+  };
+  PAS.lastFollowUp = function (policyId, kind, ref) {
+    return PAS.getFollowUps().filter(function (f) { return f.policyId === policyId && f.kind === kind && (ref == null || f.ref === ref); })[0] || null;
+  };
+
+  /* ---- tasks: my reminders, and work given to other people ---- */
+  PAS.TASK_PRIORITIES = ["High", "Normal", "Low"];
+  function seedTasks() {
+    var me = PAS.getActingIdentity ? PAS.getActingIdentity() : "Vikram", t = todayISO();
+    return [
+      { id: "TSK-SEED1", title: "Review policies with unpaid instalments", type: "reminder", assignee: me, createdBy: me, due: addDays(t, 1), priority: "High", status: "open", policyId: null, source: "manual", notes: "Open Payments and filter by Not paid.", createdOn: addDays(t, -2), doneOn: null },
+      { id: "TSK-SEED2", title: "Chase outstanding policy conditions with brokers", type: "assigned", assignee: "R. Alvarez", createdBy: me, due: addDays(t, 3), priority: "Normal", status: "open", policyId: null, source: "manual", notes: "", createdOn: addDays(t, -1), doneOn: null },
+    ];
+  }
+  PAS.getTasks = function () { return readStore(TASKS_KEY, null) || seedTasks(); };
+  function saveTasks(list) { writeStore(TASKS_KEY, list); }
+  PAS.TASK_ASSIGNEES = function () {
+    var names = [];
+    Object.keys(PAS.ROLES || {}).forEach(function (k) { var id = PAS.ROLES[k].identity; if (id && names.indexOf(id) === -1) names.push(id); });
+    (PAS.getUsers ? PAS.getUsers() : []).forEach(function (u) { if (u.name && names.indexOf(u.name) === -1) names.push(u.name); });
+    return names;
+  };
+  PAS.addTask = function (data) {
+    var title = String((data && data.title) || "").trim();
+    if (!title) return { ok: false, error: "Give the task a title." };
+    var me = PAS.getActingIdentity ? PAS.getActingIdentity() : "";
+    var type = data.type === "assigned" ? "assigned" : "reminder";
+    var assignee = type === "reminder" ? me : String(data.assignee || "").trim();
+    if (type === "assigned" && !assignee) return { ok: false, error: "Choose who the task is for." };
+    if (!data.due) return { ok: false, error: "Choose a due date." };
+    var task = {
+      id: uid("TSK"), title: title, type: type, assignee: assignee, createdBy: me, due: data.due,
+      priority: PAS.TASK_PRIORITIES.indexOf(data.priority) !== -1 ? data.priority : "Normal", status: "open",
+      policyId: data.policyId || null, source: data.source || "manual", notes: String(data.notes || "").trim(), createdOn: todayISO(), doneOn: null,
+    };
+    var list = PAS.getTasks();
+    list.unshift(task);
+    saveTasks(list);
+    return { ok: true, task: task };
+  };
+  PAS.setTaskStatus = function (id, status) {
+    var list = PAS.getTasks(), t = list.filter(function (x) { return x.id === id; })[0];
+    if (!t) return { ok: false, error: "Task not found." };
+    t.status = status === "done" ? "done" : "open";
+    t.doneOn = t.status === "done" ? todayISO() : null;
+    saveTasks(list);
+    return { ok: true };
+  };
+  PAS.deleteTask = function (id) {
+    saveTasks(PAS.getTasks().filter(function (x) { return x.id !== id; }));
+    return { ok: true };
+  };
+
   PAS.checkBinderExpiries();
 })(window);

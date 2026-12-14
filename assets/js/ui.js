@@ -1150,7 +1150,89 @@
       confirm: { policyNo: policyNo, txnNo: txnNo || "—", action: action, warning: spec.warning, showEmail: spec.showEmail, emailPlaceholder: spec.emailPlaceholder, emailDefault: spec.emailDefault, showCategory: spec.showCategory, typedConfirm: spec.typedConfirm },
     });
   }
-  function decisionTrail(rows) {
+
+  /* Follow-up mail. Opens a side panel with the shared template filled in for this policy: the
+     person can edit it, open it in their mail app, or just log that they sent it, and can add a
+     reminder to chase again. opts: { policy, kind: "payment"|"condition"|"decision", ctx, ref,
+     onDone() }. */
+  function composeMail(opts) {
+    var p = opts.policy, tpl = PAS.mailTemplate(opts.kind, p, opts.ctx || {});
+    var toInput = h("input", { class: "field-input", type: "text", value: tpl.to, "aria-label": "To" });
+    var subjectInput = h("input", { class: "field-input", type: "text", value: tpl.subject, "aria-label": "Subject" });
+    var bodyInput = h("textarea", { class: "field-input", rows: "13", "aria-label": "Message" });
+    bodyInput.value = tpl.body;
+    var remindSel = h("select", { class: "field-input select-fixed", "aria-label": "Remind me to chase" });
+    [["", "No reminder"], ["2", "In 2 days"], ["5", "In 5 days"], ["7", "In 7 days"]].forEach(function (o) { remindSel.appendChild(h("option", { value: o[0] }, o[1])); });
+    var msg = h("div", { class: "field-hint" });
+    var dlg = null;
+    function done(label) {
+      if (!toInput.value.trim() || toInput.value.indexOf("@") === -1) { msg.textContent = "Enter an email address to send to."; return false; }
+      PAS.logFollowUp({ policyId: p.id, kind: opts.kind, ref: opts.ref || null, to: toInput.value.trim(), subject: subjectInput.value });
+      if (remindSel.value) {
+        PAS.addTask({ title: "Chase: " + subjectInput.value, type: "reminder", due: PAS.addDays(PAS.todayISO(), Number(remindSel.value)), priority: "Normal", policyId: p.id, source: opts.kind, notes: "Mail " + label + " to " + toInput.value.trim() + "." });
+      }
+      if (dlg) dlg.close();
+      if (opts.onDone) opts.onDone();
+      return true;
+    }
+    var openBtn = h("button", { class: "btn tone-primary", type: "button" }, [PAS.icon("send", { size: 13 }), document.createTextNode(" Open in email app")]);
+    openBtn.addEventListener("click", function () {
+      var href = "mailto:" + encodeURIComponent(toInput.value.trim()).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(subjectInput.value) + "&body=" + encodeURIComponent(bodyInput.value);
+      if (done("opened")) { try { window.location.href = href; } catch (e) { /* no mail app */ } }
+    });
+    var logBtn = h("button", { class: "btn", type: "button" }, "I sent it, log it");
+    logBtn.addEventListener("click", function () { done("sent"); });
+    var cancelBtn = h("button", { class: "btn", type: "button" }, "Cancel");
+    cancelBtn.addEventListener("click", function () { if (dlg) dlg.close(); });
+    var body = h("div", {});
+    body.appendChild(h("div", { class: "faint-note mb-9" }, "To " + tpl.toName + " (" + tpl.toRole + "). The message is the standard template; change anything before you send it."));
+    body.appendChild(field({ label: "To" }, toInput));
+    body.appendChild(field({ label: "Subject" }, subjectInput));
+    body.appendChild(field({ label: "Message" }, bodyInput));
+    body.appendChild(field({ label: "Remind me to chase" }, remindSel));
+    body.appendChild(msg);
+    dlg = drawer({ width: 640, header: "Email " + tpl.toName, body: body, footer: [cancelBtn, logBtn, openBtn] });
+    dlg.open();
+    return dlg;
+  }
+  /* A small "Email" button for one row; opens the composer. */
+  function mailButton(label, opts) {
+    var b = h("button", { class: "btn small", type: "button", title: "Write a follow-up email" }, [PAS.icon("send", { size: 11 }), document.createTextNode(" " + (label || "Email"))]);
+    b.addEventListener("click", function (e) { e.stopPropagation(); composeMail(opts); });
+    return b;
+  }
+  /* Record that an instalment was received. opts: { row, onDone() } where row comes from
+     PAS.paymentSchedule. */
+  function recordPaymentDrawer(opts) {
+    var r = opts.row, dlg = null;
+    var dateInput = h("input", { class: "field-input", type: "date", value: PAS.todayISO(), max: PAS.todayISO() });
+    var methodSel = h("select", { class: "field-input select-fixed" });
+    ["Bank transfer", "Card", "Cheque", "Cash"].forEach(function (m) { methodSel.appendChild(h("option", { value: m }, m)); });
+    var refInput = h("input", { class: "field-input", type: "text", placeholder: "Bank or receipt reference (optional)" });
+    var msg = h("div", { class: "field-hint" });
+    var saveBtn = h("button", { class: "btn tone-green", type: "button" }, "Record payment");
+    saveBtn.addEventListener("click", function () {
+      var res = PAS.recordPayment(r.policyId, r.no, { paidOn: dateInput.value, method: methodSel.value, reference: refInput.value });
+      if (!res.ok) { msg.textContent = res.error; return; }
+      if (dlg) dlg.close();
+      if (opts.onDone) opts.onDone();
+    });
+    var cancelBtn = h("button", { class: "btn", type: "button" }, "Cancel");
+    cancelBtn.addEventListener("click", function () { if (dlg) dlg.close(); });
+    var body = h("div", {});
+    body.appendChild(h("div", { class: "faint-note mb-9" }, r.policyId + ", " + (r.of > 1 ? "instalment " + r.no + " of " + r.of : "full premium") + ", " + PAS.money(r.amount) + ", due " + PAS.fmtDate(r.due) + "."));
+    body.appendChild(field({ label: "Received on" }, dateInput));
+    body.appendChild(field({ label: "Method" }, methodSel));
+    body.appendChild(field({ label: "Reference" }, refInput));
+    body.appendChild(msg);
+    dlg = drawer({ width: 480, header: "Record a payment", body: body, footer: [cancelBtn, saveBtn] });
+    dlg.open();
+    return dlg;
+  }
+  function paymentStatePill(r) {
+    return pill(r.paid ? "green" : r.state === "Overdue" ? "red" : "gray", r.paid ? "Paid" : r.state === "Overdue" ? "Overdue " + r.daysLate + "d" : "Not due yet");
+  }
+  function decisionTrail(rows, policy) {
     var wrap = h("div", { class: "decision-trail" });
     var head = h("div", { class: "decision-trail-title-row" });
     head.appendChild(PAS.icon("git-branch", { size: 14, color: "var(--color-brand)" }));
@@ -1202,6 +1284,7 @@
       top.appendChild(meta);
       top.appendChild(pill(tone, a.action));
       if (a.category) top.appendChild(pill("gray", a.category));
+      if (policy) top.appendChild(mailButton("Email", { policy: policy, kind: "decision", ctx: { entry: a }, ref: a.action + "@" + (a.at || "") }));
       card.appendChild(top);
 
       var quote = h("div", { class: "decision-trail-quote" });
@@ -1213,9 +1296,9 @@
     wrap.appendChild(list);
     return wrap;
   }
-  function decisionTrailSide(rows) {
+  function decisionTrailSide(rows, policy) {
     var wrap = h("div", { class: "decision-trail-side" });
-    wrap.appendChild(decisionTrail(rows));
+    wrap.appendChild(decisionTrail(rows, policy));
     return wrap;
   }
   function flashThenGo(href, note) {
@@ -1482,7 +1565,7 @@
 
   PAS.ui = {
     h: h, append: appendKids, tooltip: tooltip, tipLabel: tipLabel, infoDot: infoDot,
-    pill: pill, statusBadge: statusBadge, badge: badge, policyBadge: policyBadge, txnStatusBadge: txnStatusBadge, outcomeBadge: outcomeBadge, modulePill: modulePill, initiatorPill: initiatorPill, requestedByCell: requestedByCell, tabs: tabs, emptyState: emptyState, diffPanel: diffPanel, stepper: stepper, drawer: drawer,
+    pill: pill, statusBadge: statusBadge, badge: badge, policyBadge: policyBadge, txnStatusBadge: txnStatusBadge, outcomeBadge: outcomeBadge, modulePill: modulePill, initiatorPill: initiatorPill, requestedByCell: requestedByCell, tabs: tabs, composeMail: composeMail, mailButton: mailButton, recordPaymentDrawer: recordPaymentDrawer, paymentStatePill: paymentStatePill, emptyState: emptyState, diffPanel: diffPanel, stepper: stepper, drawer: drawer,
     cellOpen: cellOpen, cellId: cellId, cellName: cellName, methodBadge: methodBadge, statusCodeBadge: statusCodeBadge,
     codeBlock: codeBlock, dataTable: dataTable, sortableTable: sortableTable, deskList: deskList, kpiRow: kpiRow, kpiSection: kpiSection, actionBar: actionBar,
     backLink: backLink, kv: kv, panel: panel, accordion: accordion, accordionSection: accordionSection, pageHeader: pageHeader, field: field, checkboxRow: checkboxRow, multiSelect: multiSelect,

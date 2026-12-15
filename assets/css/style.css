@@ -178,7 +178,7 @@ button { font-family: inherit; }
    64px icon-only (toggle at the bottom, state in localStorage). */
 .app-shell { display: flex; height: 100vh; overflow: hidden; }
 .mobile-nav-btn { display: none; width: 34px; height: 34px; padding: 0; border: 1px solid var(--color-border-dark); border-radius: 8px; background: transparent; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; }
-.nav-scrim { display: none; position: fixed; inset: 0; z-index: calc(var(--z-overlay) - 1); background: rgba(10, 12, 30, .52); }
+.nav-scrim { display: none; position: fixed; inset: 0; z-index: calc(var(--z-overlay) - 1); background: var(--color-overlay, rgba(10, 12, 30, .52)); }
 
 .sidebar { width: 240px; background: var(--color-shell); padding: 15px 9px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; transition: width .15s ease; }
 .sidebar.collapsed { width: 56px; } /* vdx-sidebar--collapsed */
@@ -273,7 +273,7 @@ button { font-family: inherit; }
 .multiselect-list .checkbox-row { margin-bottom: 6px; font-size: 12.5px; white-space: nowrap; }
 .multiselect-list .checkbox-row:last-child { margin-bottom: 0; }
 
-.notif-panel { position: absolute; top: 44px; inset-inline-end: 22px; width: 330px; max-height: 420px; overflow-y: auto; background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 11px; box-shadow: 0 12px 34px rgba(10,12,30,.2); z-index: var(--z-dropdown); }
+.notif-panel { position: absolute; top: 44px; inset-inline-end: 22px; width: 330px; max-height: 420px; overflow-y: auto; background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: var(--shadow-popup, 0 12px 34px rgba(10,12,30,.2)); z-index: var(--z-dropdown); }
 .notif-head { display: flex; align-items: center; padding: 11px 13px; border-bottom: 1px solid var(--color-border); }
 .notif-head-title { font-size: 12.5px; font-weight: 800; color: var(--color-ink); flex: 1; }
 .notif-clear { background: none; border: none; color: var(--color-link); font-size: 11.5px; font-weight: 700; cursor: pointer; }
@@ -502,8 +502,8 @@ table.data-table tr.has-row-click:focus-visible { background: var(--color-brand-
 .stepper-step[data-state="active"] .stepper-label { color: var(--color-link); font-weight: 600; }
 
 /* §10.17 Drawer (side panel). */
-.drawer-overlay { position: fixed; inset: 0; z-index: var(--z-overlay); background: rgba(0,0,0,0.3); display: flex; justify-content: flex-end; }
-.drawer-panel { position: relative; z-index: var(--z-drawer); width: 480px; max-width: 100%; height: 100%; background: var(--color-panel); box-shadow: -8px 0 30px rgba(10,12,30,.2); display: flex; flex-direction: column; animation: drawer-in .2s ease-out; }
+.drawer-overlay { position: fixed; inset: 0; z-index: var(--z-overlay); background: var(--color-overlay, rgba(0,0,0,0.3)); display: flex; justify-content: flex-end; }
+.drawer-panel { position: relative; z-index: var(--z-drawer); width: 480px; max-width: 100%; height: 100%; background: var(--color-panel); box-shadow: var(--shadow-popup, -8px 0 30px rgba(10,12,30,.2)); border-inline-start: 1px solid var(--color-border); display: flex; flex-direction: column; animation: drawer-in .2s ease-out; }
 .drawer-panel.wide { width: 640px; }
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--color-border); flex-shrink: 0; }
@@ -883,13 +883,13 @@ a.erd-ref:hover { border-color: var(--color-link); }
 /* ================= DECISION CONFIRM MODAL ================= */
 .decision-modal-overlay {
   position: fixed; inset: 0; z-index: var(--z-modal);
-  background: rgba(16, 17, 36, 0.46);
+  background: var(--color-overlay);
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
 }
 .decision-modal {
   width: 100%; max-width: 480px; background: var(--color-panel); border: 1px solid var(--color-border);
-  border-radius: 14px; box-shadow: 0 18px 50px rgba(16, 17, 36, 0.22);
+  border-radius: 12px; box-shadow: var(--shadow-popup, 0 18px 50px rgba(16, 17, 36, 0.22));
   padding: 18px 18px 16px;
 }
 .decision-modal-kicker { font-size: 10px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; color: var(--color-muted); }
@@ -1113,46 +1113,46 @@ a.erd-ref:hover { border-color: var(--color-link); }
    mark's own #91321E / #C54E26, outline rust-text buttons, joined KPI strips with large figures,
    sentence-case labels. Delete this section to return to the VDX navy theme. */
 body {
+  /* Colours from the VeriDex design system (Storybook, Rust Brown palette): brand #903018,
+     canvas #F8F8F8, text #2B2B2B / #666, borders #DEDEDE, Inter, 8px radius. */
+  --color-brand:        #903018; /* white on this = 8.6:1 */
+  --color-brand-dark:   #7D2915;
+  --color-brand-light:  #FFF0E6;
+  --color-brand-gradient: linear-gradient(135deg, #903018, #EB854A);
+  --color-link:         #243144;
+  --color-focus:        #FF6402;
+  --color-control-border: #B0B6C3;
 
-  --color-brand:        #A93B1C; /* white on this = 6.6:1 */
-  --color-brand-dark:   #8A2F17;
-  --color-brand-light:  #FBEDE7;
-  --color-brand-gradient: linear-gradient(135deg, #A93B1C, #C54E26);
-  --color-link:         #A93B1C;
-  --color-focus:        #A93B1C;
-  --color-control-border: #E2DBD2;
+  --color-shell:        #F8F8F8;
+  --color-shell-accent: #F2F2F2;
+  --color-border-dark:  #DEDEDE;
+  --color-shell-text:   #2B2B2B;
 
-  --color-shell:        #FFFFFF;
-  --color-shell-accent: #F6F2EE;
-  --color-border-dark:  #EDE7E0;
-  --color-shell-text:   #2B2520;
-
-  --color-ink:          #221D19;
-  --color-ink-secondary:#5C534B;
-  --color-muted:        #766C63; /* 5.0:1 on white */
-  --color-surface:      #FAF7F4;
+  --color-ink:          #2B2B2B;
+  --color-ink-secondary:#666666;
+  --color-muted:        #717887; /* 4.4:1 on the canvas, used for hints only */
+  --color-surface:      #F8F8F8;
   --color-panel:        #FFFFFF;
-  --color-panel-alt:    #FBF8F5;
-  --color-border:       #ECE6DF;
-  --color-disabled:     #E8E2DA;
-  --status-retired-bg:  #F3EEE9;
+  --color-panel-alt:    #F2F2F2;
+  --color-border:       #DEDEDE;
+  --color-disabled:     #E8EAEE;
+  --status-retired-bg:  #F2F2F2;
 
-  --color-chip-dark:        #2A231D;
-  --color-chip-dark-accent: #E9825F;
-  --shadow: 0 1px 2px rgba(60,40,20,.04);
-  /* The "indigo" tone normally aliases the brand colour. Rust would sit next to the danger red
-     (Cancelled) and amber (Bound) in the status donut and be indistinguishable, so on this page
-     indigo becomes a deep navy instead — clearly apart from red, amber and the bright info blue. */
+  --color-chip-dark:        #1B2635;
+  --color-chip-dark-accent: #EB854A;
+  --shadow: 0 1px 2px #1B26350F;
+  --shadow-popup: 0 16px 48px #1B263529, 0 4px 12px #1B263514;
+  --color-overlay: #1B26357A;
+  /* "indigo" is the Storybook navy so it stays apart from the rust brand, red and amber. */
   --indigo: #2E3F57;
-  --indigo-bg: #E9EDF3;
+  --indigo-bg: #EEF2F6;
 
-  /* Theme-only surfaces (so the dark set below can swap them in one place). */
-  --color-sidebar:      #FBF8F5;
-  --color-nav-hover:    #F5EDE7;
-  --color-nav-active:   #F6E2D8;
-  --color-topbar:       #FFFFFF;
+  --color-sidebar:      #F8F8F8;
+  --color-nav-hover:    color-mix(in srgb, #903018 5%, transparent);
+  --color-nav-active:   color-mix(in srgb, #903018 8%, transparent);
+  --color-topbar:       #F8F8F8;
   --color-field:        #FFFFFF; /* buttons, chips, selects, inputs */
-  --color-brand-border: #EBC4B6;
+  --color-brand-border: #E3B9AD;
 }
 body [data-tone="indigo"] { --tone-bg: var(--indigo-bg); --tone-fg: var(--indigo); }
 
@@ -1165,46 +1165,46 @@ body [data-tone="indigo"] { --tone-bg: var(--indigo-bg); --tone-fg: var(--indigo
 body[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-brand:        #FF7426;
-  --color-brand-dark:   #FF8C4A;
-  --color-brand-light:  #33200F;
-  --color-brand-border: #7A3A12;
-  --color-brand-gradient: linear-gradient(135deg, #FF6B1A, #FF8C4A);
-  --color-on-brand:     #170C04;
-  --color-link:         #FF8A4C;
-  --color-focus:        #FF7426;
-  --color-control-border: #344052;
+  --color-brand:        #EB854A;
+  --color-brand-dark:   #FDBA74;
+  --color-brand-light:  #2B1A10;
+  --color-brand-border: #6B3A24;
+  --color-brand-gradient: linear-gradient(135deg, #903018, #EB854A);
+  --color-on-brand:     #1A0E08; /* dark text on the coral accent: 7:1 */
+  --color-link:         #FDBA74;
+  --color-focus:        #FF6402;
+  --color-control-border: #3F3F46;
 
-  --color-shell:        #182131;
-  --color-shell-accent: #222D3F;
-  --color-border-dark:  #2A3547;
-  --color-shell-text:   #D9DFE8;
-  --color-sidebar:      #182131;
-  --color-nav-hover:    #222D3F;
-  --color-nav-active:   #FF6B1A;
-  --color-topbar:       #182131;
-  --color-field:        #141C29;
+  --color-shell:        #18181B;
+  --color-shell-accent: #212126;
+  --color-border-dark:  #2B2B30;
+  --color-shell-text:   #F4F4F5;
+  --color-sidebar:      #18181B;
+  --color-nav-hover:    #212126;
+  --color-nav-active:   color-mix(in srgb, #903018 30%, transparent);
+  --color-topbar:       #18181B;
+  --color-field:        #18181B;
 
-  --color-ink:          #F3F5F8;
-  --color-ink-secondary:#B8C1CE;
-  --color-muted:        #8E99AA; /* 5.9:1 on the panel */
-  --color-surface:      #0E141D;
-  --color-panel:        #121A25;
-  --color-panel-alt:    #19222F;
-  --color-border:       #273142;
-  --color-disabled:     #2A3547;
+  --color-ink:          #F4F4F5;
+  --color-ink-secondary:#A1A1AA;
+  --color-muted:        #8B8B94; /* 5.9:1 on the panel */
+  --color-surface:      #0B0B0D;
+  --color-panel:        #18181B;
+  --color-panel-alt:    #212126;
+  --color-border:       #2B2B30;
+  --color-disabled:     #27272A;
 
-  --status-draft:       #B3BDCB;  --status-draft-bg:      #222B39;
-  --status-review:      #F5B14C;  --status-review-bg:     #33250D;
-  --status-approved:    #86ACF6;  --status-approved-bg:   #17233A;
-  --status-published:   #6FD394;  --status-published-bg: #13291D;
+  --status-draft:       #E4E4E7;  --status-draft-bg:      #27272A;
+  --status-review:      #FBBF24;  --status-review-bg:     #D9770629;
+  --status-approved:    #93C5FD;  --status-approved-bg:   #2563EB29;
+  --status-published:   #4ADE80;  --status-published-bg: #16A34A29;
   --status-superseded:  #B79BF5;  --status-superseded-bg: #251E3B;
-  --status-retired:     #8E99AA;  --status-retired-bg:    #222B39;
+  --status-retired:     #A1A1AA;  --status-retired-bg:    #27272A;
 
-  --color-success:      #6FD394;  --color-success-bg:     #13291D;
-  --color-warning:      #F5B14C;  --color-warning-bg:     #33250D;
-  --color-danger:       #F2877F;  --color-danger-bg:      #351B1D;
-  --color-info:         #86ACF6;  --color-info-bg:        #17233A;
+  --color-success:      #4ADE80;  --color-success-bg:     #16A34A29;
+  --color-warning:      #FBBF24;  --color-warning-bg:     #D9770629;
+  --color-danger:       #F87171;  --color-danger-bg:      #DC262629;
+  --color-info:         #93C5FD;  --color-info-bg:        #2563EB29;
 
   --outcome-accept:     #6FD394;  --outcome-accept-bg:    #13291D;
   --outcome-decline:    #F2877F;  --outcome-decline-bg:   #351B1D;
@@ -1213,25 +1213,27 @@ body[data-theme="dark"] {
   --outcome-restrict:   #86ACF6;  --outcome-restrict-bg:  #17233A;
   --outcome-evidence:   #5FD3C3;  --outcome-evidence-bg:  #112A2A;
 
-  --indigo:             #9DB4DA;
-  --indigo-bg:          #1C2638;
+  --indigo:             #B8C5D4;
+  --indigo-bg:          #243144;
   /* The short tone aliases are declared on :root and resolve there, so they must be re-pointed
      here or chart series would keep their light-theme colours. */
   --green: var(--color-success); --red: var(--color-danger); --amber: var(--color-warning);
   --blue: var(--color-info); --violet: var(--outcome-load); --gray: var(--color-muted);
 
-  --color-chip-dark:        #0A0F16;
+  --color-chip-dark:        #0B0B0D;
   --color-chip-dark-accent: #FF8C4A;
   --shadow: 0 1px 2px rgba(0,0,0,.4);
+  --shadow-popup: 0 16px 48px rgba(0,0,0,.6), 0 4px 12px rgba(0,0,0,.4);
+  --color-overlay: #0000009E;
 }
 /* Dark sidebar: the stock logo (white lettering). */
 body[data-theme="dark"] .sidebar-brand { background-image: url("../veridex-logo.svg"); }
 body[data-theme="dark"] .sidebar.collapsed .sidebar-brand { background-image: none; }
 body[data-theme="dark"] .btn.tone-green,
 body[data-theme="dark"] .btn.tone-red { color: var(--color-on-brand); }
-/* Selected nav item: solid orange pill. */
+/* Selected nav item: brand-tinted pill with light brand text. */
 body[data-theme="dark"] .nav-item.active,
-body[data-theme="dark"] .nav-item.active svg { color: var(--color-on-brand); font-weight: 600; }
+body[data-theme="dark"] .nav-item.active svg { color: color-mix(in srgb, #903018 45%, white); font-weight: 500; }
 /* Content sits straight on the canvas (no outer card); sections are the bordered cards. */
 body[data-theme="dark"] .page-content > div { background: transparent; border-color: transparent; box-shadow: none; }
 /* Outline buttons: neutral, white text; only primary is orange. */

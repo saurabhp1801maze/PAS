@@ -52,6 +52,20 @@
       issueBtn.addEventListener("click", function () { PAS.promptCheckAndIssue(policy, render); });
       failBox.appendChild(issueBtn);
       page.appendChild(failBox);
+    } else if (policy.status === "Bound") {
+      /* Bound, not yet issued: say why, and give the person viewing it a way to act on it. */
+      var holds = PAS.issueBlockers(policy), payIn = PAS.issuePaymentPaid(policy), over = PAS.requiresManualIssue(policy);
+      var pendBox = ui.h("div", { class: "mb-12" });
+      var why;
+      if (!payIn) why = "Bound, waiting for the first payment. It does not issue on its own until the payment is recorded" + (over ? ", and the premium is over " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + " so a person has to issue it" : "") + ". You can still issue it by hand, email the broker or set a reminder.";
+      else if (holds.length) why = "First payment received. Not issued yet because: " + holds.join(" ") + " Clear or waive it on the issue page and the policy issues automatically" + (over ? ", or a person issues it, as the premium is over " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) : "") + ".";
+      else if (over) why = "First payment received and nothing blocks it, but the premium is over " + PAS.money(PAS.AUTO_ISSUE_PREMIUM_LIMIT) + ", so a person has to check and issue it.";
+      else why = "First payment received and nothing blocks it. It issues automatically; if it has not, issue it on the issue page.";
+      pendBox.appendChild(ui.callout(payIn && !holds.length ? "info" : "warn", why));
+      var goBtn = ui.h("button", { class: "btn tone-primary mt-9", type: "button" }, payIn && !holds.length ? "Issue policy" : "Open issue page");
+      goBtn.addEventListener("click", function () { location.href = "issue-decision.html?policy=" + encodeURIComponent(policy.id); });
+      pendBox.appendChild(goBtn);
+      page.appendChild(pendBox);
     }
     var overviewKpis = ui.kpiRow([
       { label: "Term", value: PAS.fmtDate(policy.effectiveDate) + " → " + PAS.fmtDate(policy.expirationDate), tip: "Current coverage period." },

@@ -1158,7 +1158,7 @@
       var boundLater = p.status === "Bound" && i > 0;
       if (rec) paidOn = rec.paidOn;
       else if (p.status === "Bound") {
-        var held = p.issueFailure || ((p.binder && p.binder.subjectivities) || []).length > 0 || PAS.requiresManualIssue(p);
+        var held = p.issueFailure || PAS.issueBlockers(p).length > 0 || PAS.requiresManualIssue(p);
         if (i === 0 && held && hashText(key) % 100 < 70) paidOn = addDays(p.binder && p.binder.boundOn ? p.binder.boundOn : due, 1) > today ? today : addDays(p.binder && p.binder.boundOn ? p.binder.boundOn : due, 1);
       } else if (due <= today) {
         var unpaidTail = nonPay && endsOn && due >= addDays(endsOn, -45);
@@ -1199,6 +1199,19 @@
       PAS.paymentSchedule(p).forEach(function (r) { r.p = p; out.push(r); });
     });
     return out;
+  };
+  /* A bound policy that is held for another reason shows its first payment as already in. Before one
+     of those reasons is cleared, make that payment a real record, so clearing it does not make the
+     payment look unpaid again. */
+  PAS.pinFirstPayment = function (policyId) {
+    var p = PAS.getPolicy(policyId);
+    if (!p || p.status !== "Bound") return;
+    var row = PAS.paymentSchedule(p)[0];
+    if (!row || !row.paid) return;
+    var all = PAS.getPaymentRecords();
+    if (all[row.key]) return;
+    all[row.key] = { paidOn: row.paidOn, method: "Bank transfer", reference: "On file", recordedBy: "System", recordedAt: new Date().toISOString() };
+    writeStore(PAYMENTS_KEY, all);
   };
   PAS.recordPayment = function (policyId, no, data) {
     var p = PAS.getPolicy(policyId);

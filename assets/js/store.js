@@ -2490,6 +2490,7 @@ var CLAIMS_BY_ID = {
   /* quote_condition waiver (ERD v3.4): who waived it, when and why. A waived subjectivity no
      longer blocks issue. */
   PAS.waiveSubjectivity = function (id, i, reason) {
+    if (PAS.pinFirstPayment) PAS.pinFirstPayment(id);
     reason = String(reason || "").trim();
     if (!reason) return { ok: false, error: "Give a reason for the waiver." };
     var p0 = PAS.getPolicy(id);
@@ -2507,6 +2508,7 @@ var CLAIMS_BY_ID = {
   /* Move a subjectivity between pre-bind (blocks issue) and post-bind (carried onto the policy as
      a condition at issue, due on dueDate). */
   PAS.setSubjectivityStage = function (id, i, stage, dueDate) {
+    if (PAS.pinFirstPayment) PAS.pinFirstPayment(id);
     if (stage !== "pre_bind" && stage !== "post_bind") return { ok: false, error: "Stage must be pre-bind or post-bind." };
     if (stage === "post_bind" && !dueDate) return { ok: false, error: "A post-bind condition needs a due date." };
     var p0 = PAS.getPolicy(id);
@@ -2543,6 +2545,7 @@ var CLAIMS_BY_ID = {
     return { ok: true, policy: updated };
   };
   PAS.toggleSubjectivity = function (id, i) {
+    if (PAS.pinFirstPayment) PAS.pinFirstPayment(id);
     return patch(id, function (p) {
       var toggled = Object.assign({}, p, { binder: Object.assign({}, p.binder, { subjectivities: p.binder.subjectivities.map(function (s, j) { return j === i ? Object.assign({}, s, { met: !s.met }) : s; }) }) });
       return (issueGatesPass(toggled) && !PAS.requiresManualIssue(toggled)) ? doIssue(toggled, true) : toggled;

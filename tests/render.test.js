@@ -5976,11 +5976,18 @@ console.log("\n  billing plans, payments, follow-ups and tasks");
   var payRes = IP.recordPayment(clean.id, 1, { paidOn: today, method: "Bank transfer", reference: "R1" });
   check(payRes.ok && payRes.issued === true && IP.getPolicy(clean.id).status === "Active", "recording the first payment issues a clean policy automatically", "payment did not issue it: " + JSON.stringify(payRes));
   /* Over the limit: payment is recorded, but a person must check and issue. */
-  var big = IP.getPolicies().filter(function (p) {
+  /* A policy over the limit counts as held for another reason, so some of them already show the first
+     payment as in. Pick one that is still waiting for it once the premium is over the limit. */
+  var big = null;
+  IP.getPolicies().filter(function (p) {
     return p.status === "Bound" && p.binder && !p.issueFailure && IP.daysBetween(today, p.binder.expiryDate) >= 0 &&
       (p.binder.subjectivities || []).filter(IP.subjectivityBlocksIssue).length === 0 && !IP.issuePaymentPaid(p);
-  })[0];
-  IP._patchPolicy(big.id, function (p) { return Object.assign({}, p, { premium: IP.AUTO_ISSUE_PREMIUM_LIMIT + 1000 }); });
+  }).some(function (p) {
+    IP._patchPolicy(p.id, function (x) { return Object.assign({}, x, { premium: IP.AUTO_ISSUE_PREMIUM_LIMIT + 1000 }); });
+    if (!IP.issuePaymentPaid(IP.getPolicy(p.id))) { big = p; return true; }
+    return false;
+  });
+  check(!!big, "an over limit policy is waiting for its first payment", "no over limit policy was waiting for payment");
   var tasksBefore = IP.getTasks().length;
   var bigRes = IP.recordPayment(big.id, 1, { paidOn: today, method: "Bank transfer", reference: "R2" });
   check(bigRes.ok && bigRes.issued === false && IP.getPolicy(big.id).status === "Bound", "over the limit, a paid policy stays bound for a person to issue", "an over limit policy was issued automatically: " + JSON.stringify(bigRes));

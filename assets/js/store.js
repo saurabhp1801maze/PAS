@@ -240,6 +240,12 @@
       rate: "You get back the unused portion of your premium, minus a 10% fee for the cost of setting up the policy.",
       rule: "Never applies when the MGA or System is the one cancelling — see Pro-Rata.",
     },
+    Modular: {
+      tone: "indigo", penaltyPct: 0, basis: "unearned",
+      when: "Only some modules of the policy are cancelled, for example the Equipment cover. The rest of the policy carries on.",
+      rate: "You get back the unused days of the cancelled modules' premium only: module premium × remaining days ÷ term days. The other modules stay active.",
+      rule: "Needs at least one module to be cancelled and at least one to stay active. Cancelling every module is a full cancellation.",
+    },
   };
 
   /* Reason — why, independent of Type. Each carries the notice period that must run before the
@@ -294,6 +300,7 @@
     if (!CANCEL_TYPES[type]) return false;
     if (atInception) return type === "Flat";
     if (type === "Flat") return false;
+    if (type === "Modular") return true;
     if (type === "Short-Rate" && CANCEL_INSURER_SIDE[initiatedBy]) return false;
     return true;
   }
@@ -315,7 +322,15 @@
     var overrideOutsideRule = overridden && !isValidCancelType(type, initiatedBy, atInception);
     var spec = CANCEL_TYPES[type];
     var remainingDays = Math.max(0, daysBetween(effectiveDate, policy.expirationDate));
-    var unearned = policy.premium * (remainingDays / totalDays);
+    /* Modular: only the picked modules are cancelled, so only their premium is refunded. */
+    var modules = null, modulePremium = 0, modulesLeft = 0;
+    if (type === "Modular") {
+      var picked = (meta.modules || []);
+      modules = coverageBreakdown(policy).map(function (c) { return { name: c.name, premium: c.premium, picked: picked.indexOf(c.name) !== -1 }; });
+      modulePremium = modules.filter(function (m) { return m.picked; }).reduce(function (t, m) { return t + m.premium; }, 0);
+      modulesLeft = modules.filter(function (m) { return !m.picked; }).length;
+    }
+    var unearned = (type === "Modular" ? modulePremium : policy.premium) * (remainingDays / totalDays);
     var gross = type === "Flat" ? policy.premium : unearned;
     var penalty = gross * spec.penaltyPct;
     var refund = Math.max(0, gross - penalty);
@@ -335,6 +350,8 @@
       type: type, derivedType: derivedType, overridden: overridden, overrideOutsideRule: overrideOutsideRule, atInception: atInception,
       spec: spec, reason: reason, initiatedBy: initiatedBy, timing: cancelTiming(effectiveDate),
       totalDays: totalDays, remainingDays: remainingDays,
+      modules: modules, modulePremium: modulePremium, modulesLeft: modulesLeft,
+      modulesOk: type !== "Modular" || (modulePremium > 0 && modulesLeft > 0),
       earnedDays: totalDays - remainingDays, gross: gross, penalty: penalty, refund: refund,
       noticeRequired: noticeRequired, noticeProvided: noticeProvided, noticeOk: noticeOk,
       needsReview: reason === "Fraud" || !noticeOk,
@@ -399,6 +416,19 @@
       });
     });
     return { allowed: true, outsideRule: outsideRule };
+  };
+  /* The modules a Modular cancellation applies to, chosen by whoever decides it. */
+  PAS.setCancelModules = function (policyId, txnId, names) {
+    var p = PAS.getPolicy(policyId);
+    var held = p && p.history.find(function (h) { return h.id === txnId && h.status === "Pending"; });
+    if (!held) return { ok: false, error: "Request not found or already decided." };
+    var valid = coverageBreakdown(p).map(function (c) { return c.name; });
+    var picked = (names || []).filter(function (n) { return valid.indexOf(n) !== -1; });
+    var audit = PAS.makeAudit("Choose modules", picked.length ? "Modules to cancel: " + picked.join(", ") + "." : "No modules selected.");
+    patch(policyId, function (pp) {
+      return Object.assign({}, pp, { history: pp.history.map(function (h) { return h.id === txnId ? withAudit(h, audit, { meta: { modules: picked } }) : h; }) });
+    });
+    return { ok: true };
   };
   PAS.clearCancelTypeOverride = function (policyId, txnId, comment) {
     var audit = PAS.makeAudit("Clear Type Override", comment || "Reverted to the derived type.");
@@ -1323,6 +1353,12 @@ var CLAIMS_BY_ID = {
      — rounding each share independently and summing can drift a dollar off in either direction
      whenever the premium doesn't divide the shares evenly. */
   function coverageBreakdown(policy) {
+    /* Modules cancelled mid-term are left out; the others keep the premium they always had. */
+    var gone = policy.cancelledModules || [];
+    if (gone.length) {
+      var whole = Object.assign({}, policy, { cancelledModules: [], premium: policy.premium + gone.reduce(function (t, m) { return t + m.premium; }, 0) });
+      return coverageBreakdown(whole).filter(function (c) { return !gone.some(function (m) { return m.name === c.name; }); });
+    }
     /* An imported rating quote (PAS.importQuote) carries its own real per-coverage subtotals —
        prefer those over the fixed template split, which has no entry for a rated LOB like
        "Commercial Trucking" anyway and would otherwise silently fall back to an empty []. */
@@ -2592,17 +2628,19 @@ var CLAIMS_BY_ID = {
       }
       var history = p.history.map(function (h) {
         if (h.id !== txnId) return h;
-        var detail = approve ? ("Approved. " + q.type + " basis, effective " + effDate + ". Refund " + money(q.refund) + ".") : ("Declined. Policy remains ACTIVE. " + h.detail);
+        var detail = approve ? ("Approved. " + q.type + " basis, effective " + effDate + ". Refund " + money(q.refund) + (q.type === "Modular" ? ". Cancelled: " + q.modules.filter(function (m) { return m.picked; }).map(function (m) { return m.name; }).join(", ") + "; the other modules stay active" : "") + ".") : ("Declined. Policy remains ACTIVE. " + h.detail);
         if (approve && meta.dnocServedOn) detail = "DNOC notice completed (" + meta.dnocServedOn + " → " + effDate + "). " + detail;
         if (audit && audit.comment) detail += " " + audit.comment;
         return withAudit(h, audit, {
           status: approve ? "Completed" : "Rejected", date: effDate,
           title: approve ? "Cancellation approved" : "Cancellation declined",
           detail: detail,
-          meta: { cancelType: q.type, refund: Math.round(q.refund), dnocServedOn: meta.dnocServedOn || null },
+          meta: Object.assign({ cancelType: q.type, refund: Math.round(q.refund), dnocServedOn: meta.dnocServedOn || null },
+            approve && q.type === "Modular" ? { modules: q.modules.filter(function (m) { return m.picked; }).map(function (m) { return m.name; }), cancelledPremium: Math.round(q.modulePremium) } : {}),
         });
       });
       if (!approve) return Object.assign({}, p, { history: history });
+      if (q.type === "Modular" && !q.modulesOk) return p;
       var noticeName = (meta.dnocServedOn || requiresDnoc(q.reason, q.initiatedBy))
         ? "Direct Notice of Cancellation"
         : "Cancellation notice";
@@ -2612,6 +2650,11 @@ var CLAIMS_BY_ID = {
         docs = docs.concat([{ id: uid("DOC"), name: noticeName, version: 1, generatedAt: todayISO(), type: meta.dnocServedOn ? "DNOC" : "Notice", transactionId: txnId }]);
       } else if (noticeName === "Cancellation notice") {
         docs = docs.concat([{ id: uid("DOC"), name: "Cancellation notice", version: 1, generatedAt: todayISO(), type: "Notice", transactionId: txnId }]);
+      }
+      if (q.type === "Modular") {
+        /* Only the picked modules end: the policy stays active at the premium of the modules that remain. */
+        var gone = q.modules.filter(function (m) { return m.picked; }).map(function (m) { return { name: m.name, premium: m.premium, cancelledOn: effDate, transactionId: txnId }; });
+        return Object.assign({}, p, { history: history, documents: docs, premium: p.premium - Math.round(q.modulePremium), cancelledModules: (p.cancelledModules || []).concat(gone) });
       }
       return Object.assign({}, p, { history: history, status: "Cancelled", documents: docs });
     });

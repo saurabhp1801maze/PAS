@@ -65,7 +65,7 @@
       }, dateInput));
 
       var derivedWrap = ui.h("div", { class: "mt-6" });
-      derivedWrap.appendChild(ui.tipLabel({ text: q.overridden ? "Type (manually overridden)" : "Derived type", what: "Which of the three cancellation types this maps to — from Reason + Initiated By + whether it lands at inception.", why: q.overridden ? "Would otherwise derive to " + q.derivedType + " — this is a manual exception, logged in the decision trail." : undefined, className: "label-11 block mb-9" }));
+      derivedWrap.appendChild(ui.tipLabel({ text: q.overridden ? "Type (manually overridden)" : "Derived type", what: "Which cancellation type this maps to — from Reason + Initiated By + whether it lands at inception.", why: q.overridden ? "Would otherwise derive to " + q.derivedType + " — this is a manual exception, logged in the decision trail." : undefined, className: "label-11 block mb-9" }));
       var derivedCard = ui.h("div", { class: "cancel-type-card", "data-tone": q.spec.tone, style: { background: "var(--tone-bg)", borderColor: "var(--tone-fg)" } });
       derivedCard.appendChild(ui.pill(q.spec.tone, q.type));
       if (q.overridden) derivedCard.appendChild(ui.pill("gray", "was " + q.derivedType));
@@ -86,7 +86,8 @@
          ("Override type…") and more than one real user read that plain-text link as inert, not a
          button, and reported the whole feature as missing. A bordered, always-visible block with
          its own heading removes that ambiguity entirely. */
-      var canOverride = (PAS.ROLES[PAS.getRole()] || {}).canDecide && !decided;
+      var canOverrideNow = !!(PAS.ROLES[PAS.getRole()] || {}).canDecide;
+      var canOverride = canOverrideNow && !decided;
       if (canOverride) {
         var allTypes = Object.keys(PAS.CANCEL_TYPES);
         var overrideWrap = ui.h("div", { class: "mt-9", style: { border: "1px solid var(--color-border)", borderRadius: "10px", padding: "12px" } });
@@ -126,6 +127,28 @@
         });
         derivedWrap.appendChild(overrideWrap);
       }
+      /* Modular: choose which modules end; the rest of the policy carries on. */
+      if (q.type === "Modular") {
+        var modWrap = ui.h("div", { class: "mt-9", style: { border: "1px solid var(--color-border)", borderRadius: "10px", padding: "12px" } });
+        modWrap.appendChild(ui.h("div", { style: { fontSize: "12px", fontWeight: "700", color: "var(--color-ink)", marginBottom: "4px" } }, "Modules to cancel"));
+        modWrap.appendChild(ui.h("div", { class: "faint-note mb-9" }, "Only the ticked modules end on the effective date. At least one module must stay active."));
+        var editable = canOverrideNow && !decided;
+        (q.modules || []).forEach(function (m) {
+          var row = ui.h("div", { style: { display: "flex", alignItems: "center", gap: "10px", justifyContent: "space-between", padding: "3px 0" } });
+          var cb = ui.checkboxRow({ checked: m.picked, label: m.name, disabled: !editable, onChange: function () {
+            var names = (q.modules || []).filter(function (x) { return x.name === m.name ? !m.picked : x.picked; }).map(function (x) { return x.name; });
+            var res = PAS.setCancelModules(p.id, txnId, names);
+            if (!res.ok) ui.renderToast({ title: "Could not change modules", detail: res.error, tone: "red" });
+            buildContent();
+          } });
+          row.appendChild(cb);
+          row.appendChild(ui.h("span", { class: "cell-id" }, PAS.money(m.premium) + " a year"));
+          modWrap.appendChild(row);
+        });
+        if (!(q.modules || []).length) modWrap.appendChild(ui.callout("warn", "This product has no modules to cancel separately."));
+        else if (!q.modulesOk) modWrap.appendChild(ui.callout("warn", q.modulePremium <= 0 ? "Tick at least one module to cancel." : "Every module is ticked. Leave at least one active, or use a full cancellation type instead."));
+        derivedWrap.appendChild(modWrap);
+      }
       left.push(derivedWrap);
 
       /* DNOC panel — Direct Notice of Cancellation for System / Carrier / MGA with notice days */
@@ -161,7 +184,15 @@
       var earnedAmount = dailyRate * q.earnedDays;
       var unearnedAmount = dailyRate * q.remainingDays;
       var basisLabel = q.type === "Flat" ? "Full written premium — the insurer was never on risk" : "Unearned premium — " + q.remainingDays + " unused day(s) × the daily rate";
-      var worked = [
+      var worked = q.type === "Modular" ? (function () {
+        var rows = [["Policy term", q.totalDays + " days total", "—", PAS.money(p.premium)]];
+        (q.modules || []).filter(function (m) { return m.picked; }).forEach(function (m) {
+          rows.push([m.name + " (cancelled)", PAS.money(m.premium) + " × " + q.remainingDays + " ÷ " + q.totalDays, q.remainingDays + "d", PAS.money(m.premium * q.remainingDays / q.totalDays)]);
+        });
+        rows.push(["Modules that stay active", (q.modules || []).filter(function (m) { return !m.picked; }).map(function (m) { return m.name; }).join(", ") || "—", "—", PAS.money(p.premium - q.modulePremium)]);
+        rows.push(["Return premium (" + q.type + ")", "Cancelled modules' unused days only", "—", PAS.money(q.gross)]);
+        return rows;
+      })() : [
         ["Policy term", q.totalDays + " days total", "—", PAS.money(p.premium)],
         ["Daily premium rate", "Annual premium ÷ " + q.totalDays + " term days", "÷ " + q.totalDays + "d", PAS.money(dailyRate) + "/day"],
         ["Earned premium (insurer on risk)", q.earnedDays + " day(s) × " + PAS.money(dailyRate) + "/day", q.earnedDays + "d", PAS.money(earnedAmount)],
@@ -188,10 +219,18 @@
       var coverWrap = ui.h("div", { class: "mt-14" });
       coverWrap.appendChild(ui.tipLabel({ text: "Cover after approval", what: "How the policy versions change.", why: "Cover is recorded per version, so a claim with a loss date before the effective date stays covered.", className: "label-11 block mb-9" }));
       var splitV = PAS.versionAt(p, effDate) || PAS.currentVersion(p);
+      if (q.type === "Modular") {
+        coverWrap.appendChild(ui.kv({ k: "Cancelled modules", v: (q.modules || []).filter(function (m) { return m.picked; }).map(function (m) { return m.name; }).join(", ") || "None chosen", what: "These end on the effective date." }));
+        coverWrap.appendChild(ui.kv({ k: "Still active", v: (q.modules || []).filter(function (m) { return !m.picked; }).map(function (m) { return m.name; }).join(", ") || "None", what: "These carry on to the end of the term." }));
+        coverWrap.appendChild(ui.kv({ k: "Premium after", v: PAS.money(p.premium - q.modulePremium), what: "The annual premium of the modules that stay active." }));
+        coverWrap.appendChild(ui.kv({ k: "Policy status", v: "Stays active", what: "A modular cancellation does not cancel the policy." }));
+        right.push(coverWrap);
+      } else {
       if (splitV) coverWrap.appendChild(ui.kv({ k: "Covered until", v: ui.h("span", { style: { display: "inline-flex", gap: "7px", alignItems: "center" } }, [document.createTextNode(PAS.fmtDate(PAS.addDays(effDate, -1))), ui.erdRef(splitV.policyVersionId, PAS.recordsHref(p.id, "policy_version", splitV.termNumber), "This version ends on the effective date")]), what: "The version in force on the effective date ends there." }));
       coverWrap.appendChild(ui.kv({ k: "Not covered from", v: PAS.fmtDate(effDate), what: "A new policy version with status Cancelled starts on the effective date." }));
       coverWrap.appendChild(ui.kv({ k: "Recorded as", v: ui.erdRef("Cancellation — " + q.type, PAS.recordsHref(p.id, "policy_cancellation"), "Initiated by " + initiatedBy), what: "How this decision is recorded on the policy." }));
       right.push(coverWrap);
+      }
       var noticePeriodWrap = ui.h("div", { class: "mt-14" });
       noticePeriodWrap.appendChild(ui.tipLabel({ text: "Notice period", what: "Statutory days that must run before the effective date.", className: "label-11 block mb-9" }));
       noticePeriodWrap.appendChild(ui.kv({ k: "Required", v: q.noticeRequired + " days", what: reason + " requires this much notice." }));
@@ -235,8 +274,8 @@
           });
       }
 
-      var approveBlocked = dnoc.required && (!dnoc.served || !dnoc.ready);
-      var approveDisabledReason = !dnoc.served
+      var approveBlocked = (dnoc.required && (!dnoc.served || !dnoc.ready)) || !q.modulesOk;
+      var approveDisabledReason = !q.modulesOk ? "Choose which modules to cancel, and leave at least one active." : !dnoc.served
         ? "Serve DNOC first — Direct Notice of Cancellation required."
         : (!dnoc.ready ? (dnoc.pendingDays + " pending notice day(s) remaining after DNOC.") : "");
 

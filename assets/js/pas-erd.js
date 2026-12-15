@@ -213,7 +213,11 @@
     Split: function (s, h) { s.premium = num(s.premium) + num(h.meta && h.meta.premiumDelta); },
     Merge: function (s, h) { s.premium = num(s.premium) + num(h.meta && h.meta.premiumDelta); },
     Transfer: function (s, h) { if (h.meta && h.meta.newHolder) s.holder = h.meta.newHolder; },
-    Cancellation: function (s) { s.status = "Cancelled"; },
+    Cancellation: function (s, h) {
+      /* A Modular cancellation ends only some modules: the policy stays active at a lower premium. */
+      if (h && h.meta && h.meta.cancelType === "Modular") s.premium = num(s.premium) - num(h.meta.cancelledPremium);
+      else s.status = "Cancelled";
+    },
     Reinstatement: function (s) { s.status = "Active"; },
   };
   function effectFor(h) {
@@ -1055,7 +1059,7 @@
       if (h.type === "Cancellation") {
         var termRow = PAS.termOnDate(p, h.date) || (p.terms || [])[(p.terms || []).length - 1];
         var view = Object.assign({}, p, termRow ? { effectiveDate: termRow.effectiveDate, expirationDate: termRow.expirationDate, premium: termRow.premium == null ? p.premium : termRow.premium } : {});
-        var cq = PAS.cancelQuote(view, m.reason || "Insured Request", m.initiatedBy || "Insured", h.date, { typeOverride: m.cancelType || m.typeOverride, dnocServedOn: m.dnocServedOn });
+        var cq = PAS.cancelQuote(view, m.reason || "Insured Request", m.initiatedBy || "Insured", h.date, { typeOverride: m.cancelType || m.typeOverride, dnocServedOn: m.dnocServedOn, modules: m.modules });
         var refund = h.status === "Completed" && typeof m.refund === "number" ? m.refund : Math.round(cq.refund);
         row.cancellation = own(o, {
           policy_cancellation_id: h.id + "-CAN", policy_transaction_id: h.id, cancellation_type: slug(cq.type), cancellation_reason: m.reason || "Insured Request",

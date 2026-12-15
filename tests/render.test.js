@@ -6003,6 +6003,26 @@ console.log("\n  billing plans, payments, follow-ups and tasks");
   var earlyAfter = IP.getPolicy(early.id);
   check(earlyAfter.status === "Active" && earlyAfter.history.some(function (h) { return h.type === "Issuance" && /before the first payment/.test(h.detail || ""); }), "issuing by hand before payment works and is noted in the history", "manual early issue failed or was not noted");
 
+  /* Modular cancellation: only the picked modules end, the policy stays active. */
+  var MP = stubPAS();
+  var mpol = MP.getPolicies().filter(function (p) { return p.status === "Active" && MP.coverageBreakdown(p).length >= 3 && p.expirationDate > MP.todayISO(); })[0];
+  var mods = MP.coverageBreakdown(mpol);
+  var pick = mods[mods.length - 1];
+  MP.raiseRequest(mpol.id, "Cancellation", { reason: "Insured Request", initiatedBy: "Insured", channel: "Phone", requestNote: "Drop one module" });
+  var mtx = MP.getPolicy(mpol.id).history.filter(function (h) { return h.type === "Cancellation" && h.status === "Pending"; }).pop();
+  check(MP.CANCEL_TYPES.Modular && MP.setCancelTypeOverride(mpol.id, mtx.id, "Modular", "Only one module").allowed, "Modular is a cancellation type that can be chosen", "Modular is not a cancellation type");
+  MP.setCancelModules(mpol.id, mtx.id, [pick.name]);
+  var mhold = MP.getPolicy(mpol.id).history.filter(function (h) { return h.id === mtx.id; })[0];
+  var mq = MP.cancelQuote(MP.getPolicy(mpol.id), "Insured Request", "Insured", MP.todayISO(), mhold.meta);
+  var mexp = pick.premium * mq.remainingDays / mq.totalDays;
+  check(mq.type === "Modular" && Math.abs(mq.refund - mexp) < 0.01 && mq.modulesOk && mq.modulesLeft === mods.length - 1, "the refund is only the picked module's premium for the unused days", "modular refund " + mq.refund + ", expected " + mexp);
+  check(MP.cancelQuote(MP.getPolicy(mpol.id), "Insured Request", "Insured", MP.todayISO(), { typeOverride: "Modular", modules: mods.map(function (m) { return m.name; }) }).modulesOk === false, "cancelling every module is not allowed as a modular cancellation", "all modules were accepted");
+  var before = MP.getPolicy(mpol.id).premium;
+  MP.decideCancellation(mpol.id, mtx.id, true, MP.todayISO(), mq, MP.makeAudit("Approve", "ok"));
+  var mafter = MP.getPolicy(mpol.id);
+  check(mafter.status === "Active" && mafter.premium === before - Math.round(pick.premium), "after approval the policy stays active at the premium of the remaining modules", "status " + mafter.status + ", premium " + mafter.premium);
+  check(MP.coverageBreakdown(mafter).every(function (c) { return c.name !== pick.name; }) && MP.coverageBreakdown(mafter).length === mods.length - 1, "the cancelled module is gone from the cover and the others keep their premium", "cover still lists the cancelled module");
+
   /* The Tasks page. */
   var tasksTxt = renderText("tasks");
   ["My reminders", "Assigned to others", "Add task", "Open tasks"].forEach(function (n) {

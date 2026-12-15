@@ -86,8 +86,8 @@ check("refund is derived on read", typeof pend.meta.refund === "undefined");
 check("cancelQuote returns real numbers, not NaN", !isNaN(q.gross) && !isNaN(q.penalty) && !isNaN(q.refund) && !isNaN(q.totalDays) && !isNaN(q.remainingDays));
 
 console.log("\n=== Cancellation model: Type / Reason / Initiated By / Timing ===");
-check("exactly 3 cancellation types (Non-Payment is a reason now, not a type)",
-  JSON.stringify(Object.keys(PAS.CANCEL_TYPES).sort()) === JSON.stringify(["Flat", "Pro-Rata", "Short-Rate"]));
+check("exactly 4 cancellation types (Non-Payment is a reason now, not a type)",
+  JSON.stringify(Object.keys(PAS.CANCEL_TYPES).sort()) === JSON.stringify(["Flat", "Modular", "Pro-Rata", "Short-Rate"]));
 check("exactly 6 cancellation reasons, matching the requested set",
   JSON.stringify(Object.keys(PAS.CANCEL_REASONS).sort()) === JSON.stringify(["Fraud", "Insured Request", "Non-Payment", "Other", "Sold Vehicle/Business", "Underwriting"].sort()));
 check("cancellation initiator whitelist is Insured/Broker/MGA/Carrier/System",

@@ -394,7 +394,7 @@
       return h.status === "Completed" && h.date <= asOfDate;
     }).sort(function (a, b) { return a.seq - b.seq; }).forEach(function (h) {
       if (h.type === "Issuance") snap.status = "Active";
-      if (h.type === "Cancellation") snap.status = "Cancelled";
+      if (h.type === "Cancellation") { if (h.meta && h.meta.cancelType === "Modular") snap.premium -= h.meta.cancelledPremium || 0; else snap.status = "Cancelled"; }
       if (h.type === "Renewal" && h.meta && h.meta.newPremium) { snap.premium = h.meta.newPremium; snap.termNumber += 1; }
       if (h.type === "Endorsement" && h.meta && h.meta.premiumImpact) snap.premium += h.meta.premiumImpact;
       if (h.type === "Transfer" && h.meta && h.meta.newHolder) snap.holder = h.meta.newHolder;

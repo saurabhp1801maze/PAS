@@ -800,7 +800,7 @@
   }
   function checkboxRow(opts) {
     var label = h("label", { class: "checkbox-row" });
-    var input = h("input", { type: "checkbox", checked: opts.checked });
+    var input = h("input", { type: "checkbox", checked: opts.checked, disabled: !!opts.disabled });
     input.addEventListener("change", function (e) { opts.onChange(e.target.checked); });
     label.appendChild(input);
     label.appendChild(document.createTextNode(opts.label));

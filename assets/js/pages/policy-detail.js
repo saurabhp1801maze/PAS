@@ -282,24 +282,22 @@
      transaction, so it doesn't belong in a per-policy "who gets paid" view. */
   function distributionPanel(policy) {
     var direct = PAS.isDirect(policy);
-    var split = PAS.commissionSplit(policy, policy.premium);
+    var split = PAS.premiumShares(policy, policy.premium);
     var rate = split.rate;
     var gross = split.gross;
-    var brokerShare = split.broker;
-    var mgaShare = split.mga;
-    var carrierRetention = split.carrier;
-    var carrierPct = policy.premium ? carrierRetention / policy.premium : 0;
-    var brokerPct = policy.premium ? brokerShare / policy.premium : 0;
-    var mgaPct = policy.premium ? mgaShare / policy.premium : 0;
+    function share(x) { return policy.premium ? x / policy.premium : 0; }
 
-    /* Every party paid out of the premium, largest share first, each linked to its own page. */
+    /* Four parties share the premium, largest first: normally the reinsurer, then the carrier, then
+       the MGA, then the broker (a policy with no MGA puts the MGA last). Each is linked to its own page where there is one. */
     var parties = [
-      { cls: "carrier", name: "Carrier / reinsurer", who: policy.carrier, href: policy.carrier ? "carriers.html?carrier=" + encodeURIComponent(policy.carrier) : "", amount: carrierRetention, pct: carrierPct,
-        sub: pct(carrierPct) + " of premium" },
-      { cls: "broker", name: "Broker commission", who: direct ? "" : policy.producer, href: !direct && policy.producer ? "brokers.html?broker=" + encodeURIComponent(policy.producer) : "", amount: brokerShare, pct: brokerPct,
-        sub: direct ? "Direct business, no broker to pay" : pct(brokerPct) + " of premium" },
-      { cls: "mga", name: "MGA commission", who: split.hasMga ? policy.mga : "", href: split.hasMga && policy.mga ? "mgas.html?mga=" + encodeURIComponent(policy.mga) : "", amount: mgaShare, pct: mgaPct,
-        sub: split.hasMga ? pct(mgaPct) + " of premium" : "Written direct with the carrier, no MGA to pay" },
+      { cls: "reinsurer", name: "Reinsurer", who: policy.carrier, href: policy.carrier ? "carriers.html?carrier=" + encodeURIComponent(policy.carrier) : "", amount: split.reinsurer, pct: share(split.reinsurer),
+        sub: pct(share(split.reinsurer)) + " of premium" },
+      { cls: "carrier", name: "Carrier", who: PAS.ISSUING_CARRIER, href: "", amount: split.carrier, pct: share(split.carrier),
+        sub: pct(share(split.carrier)) + " of premium" },
+      { cls: "mga", name: "MGA commission", who: split.hasMga ? policy.mga : "", href: split.hasMga && policy.mga ? "mgas.html?mga=" + encodeURIComponent(policy.mga) : "", amount: split.mga, pct: share(split.mga),
+        sub: split.hasMga ? pct(share(split.mga)) + " of premium" : "Written direct with the carrier, no MGA to pay" },
+      { cls: "broker", name: "Broker commission", who: direct ? "" : policy.producer, href: !direct && policy.producer ? "brokers.html?broker=" + encodeURIComponent(policy.producer) : "", amount: split.broker, pct: share(split.broker),
+        sub: direct ? "Direct business, no broker to pay" : pct(share(split.broker)) + " of premium" },
     ].sort(function (x, y) { return y.amount - x.amount; });
     var bar = ui.h("div", { class: "split-bar" }, parties.map(function (x, i) {
       return ui.h("div", { class: "split-seg " + x.cls, style: { width: (x.pct * 100) + "%" }, title: x.name + ": " + money(x.amount) }, x.pct > (i === 0 ? 0.12 : 0.06) ? pct(x.pct) : "");
@@ -321,21 +319,10 @@
     }
     var legend = ui.h("div", { class: "split-legend" }, parties.map(legendItem));
 
-    var panel = ui.panel({ title: "Premium split", what: "Who is actually paid on this policy's written premium, largest share first. Open a name to see that party." }, []);
+    var panel = ui.panel({ title: "Premium split", what: "Who is paid out of this policy's written premium, largest share first: reinsurer, carrier, MGA, broker. Open a name to see that party." }, []);
     var body = panel.querySelector(".panel-body");
     body.appendChild(bar);
     body.appendChild(legend);
-    if (!split.hasMga) {
-      body.appendChild(ui.h("div", { class: "faint-note", style: { marginTop: "10px" } },
-        "No MGA on this policy: the carrier pays " + (direct ? "no commission" : "the broker's " + pct(rate * PAS.BROKER_COMMISSION_SHARE) + " of premium directly") +
-        " and keeps the MGA's share of this product's " + pct(rate) + " commission."));
-      return panel;
-    }
-    body.appendChild(ui.h("div", { class: "faint-note", style: { marginTop: "10px" } },
-      "Gross commission " + money(gross) + " (" + pct(rate) + " of premium, this product's rate) splits " +
-      Math.round(PAS.BROKER_COMMISSION_SHARE * 100) + "/" + Math.round((1 - PAS.BROKER_COMMISSION_SHARE) * 100) +
-      " broker/MGA. That MGA figure is the same 45%-of-commission bucket the portfolio Dashboard and the MGA pages report as Vikram & Sons's own net revenue (PAS.bookFinancials' netCommission) — recharacterized here as the named MGA facility's override, since that's the party actually paid in a real distribution chain. The two views disagree on whose money this is; the MGA list/detail pages still show $0 commission for MGA facilities. Reconciling that needs a decision on whether this is Vikram & Sons's margin or an MGA override, not just a label change on this one page."));
-
     return panel;
   }
 

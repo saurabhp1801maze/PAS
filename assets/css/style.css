@@ -1032,12 +1032,14 @@ a.erd-ref:hover { border-color: var(--color-link); }
 /* ---- money split: who is actually paid on the premium ---- */
 .split-bar { display: flex; height: 30px; border-radius: 8px; overflow: hidden; border: 1px solid var(--color-border); }
 .split-seg { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; }
+.split-seg.reinsurer { background: var(--indigo); }
 .split-seg.carrier { background: var(--color-ink-secondary); }
 .split-seg.broker { background: var(--color-brand); }
 .split-seg.mga { background: var(--color-info); }
 .split-legend { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-top: 12px; }
 .split-legend-item { font-size: 12px; }
 .split-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-inline-end: 6px; vertical-align: middle; }
+.split-legend-dot.reinsurer { background: var(--indigo); }
 .split-legend-dot.carrier { background: var(--color-ink-secondary); }
 .split-legend-dot.broker { background: var(--color-brand); }
 .split-legend-dot.mga { background: var(--color-info); }

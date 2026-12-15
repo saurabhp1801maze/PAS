@@ -1127,11 +1127,11 @@ var CLAIMS_BY_ID = {
     "Home Owners": 0.18,
   };
   var DEFAULT_COMMISSION_RATE = 0.15;
-  /* Where a broker placed the risk, they take the larger share of that commission and the MGA
-     keeps the rest. Business written "Direct" has no broker to pay, so the MGA keeps all of it —
+  /* Where a broker placed the risk, they take 45% of that commission and the MGA keeps the larger
+     part, 55%, for running the facility. Business written "Direct" has no broker to pay, so the MGA keeps all of it —
      which is why Direct business earns far more per premium dollar than brokered business, a
      real margin difference the segment table below surfaces rather than averaging away. */
-  var BROKER_COMMISSION_SHARE = 0.55;
+  var BROKER_COMMISSION_SHARE = 0.45;
   PAS.COMMISSION_RATES = COMMISSION_RATES;
   PAS.DEFAULT_COMMISSION_RATE = DEFAULT_COMMISSION_RATE;
   PAS.BROKER_COMMISSION_SHARE = BROKER_COMMISSION_SHARE;
@@ -1156,6 +1156,16 @@ var CLAIMS_BY_ID = {
     return { rate: rate, gross: gross, broker: broker, mga: mga, carrier: (Number(base) || 0) - gross, hasMga: !!policy.mga };
   }
   PAS.commissionSplit = commissionSplit;
+  /* Who the premium is shared between, in order of size. The premium left after commission is
+     shared by the reinsurer, who takes the larger part (the ceded share), and the issuing carrier,
+     who keeps the rest. Then the MGA, then the broker. */
+  PAS.REINSURER_CEDED_SHARE = 0.6;
+  PAS.ISSUING_CARRIER = "Northstar Mutual";
+  PAS.premiumShares = function (policy, base) {
+    var sp = commissionSplit(policy, base);
+    var ceded = sp.carrier * PAS.REINSURER_CEDED_SHARE;
+    return { reinsurer: ceded, carrier: sp.carrier - ceded, mga: sp.mga, broker: sp.broker, gross: sp.gross, rate: sp.rate, hasMga: sp.hasMga };
+  };
 
   /* The full P&L for any set of policies. One function, so the KPI row, the segment table and
      the waterfall are mathematically incapable of disagreeing — they all read this.

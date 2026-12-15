@@ -1,5 +1,5 @@
 /* Tasks: personal reminders, and work given to other people. Reminders are also created from the
-   follow-up emails on the Payments page, the Premium tab and open policy conditions. */
+   follow-up emails on the Premium tab and open policy conditions. */
 (function () {
   "use strict";
   var PAS = window.PAS, ui = PAS.ui;
@@ -24,42 +24,53 @@
     var kpiWrap = ui.h("div", {});
     page.appendChild(kpiWrap);
 
-    /* ---- new task ---- */
-    var typeSel = ui.h("select", { class: "field-input select-fixed", "aria-label": "Task type" });
-    [["reminder", "Reminder for me"], ["assigned", "Assign to someone"]].forEach(function (o) { typeSel.appendChild(ui.h("option", { value: o[0] }, o[1])); });
-    var titleInput = ui.h("input", { class: "field-input", type: "text", placeholder: "What needs doing?", "aria-label": "Task title" });
-    var dueInput = ui.h("input", { class: "field-input", type: "date", value: PAS.addDays(PAS.todayISO(), 1), "aria-label": "Due date" });
-    var prioSel = ui.h("select", { class: "field-input select-fixed", "aria-label": "Priority" });
-    PAS.TASK_PRIORITIES.forEach(function (p) { prioSel.appendChild(ui.h("option", { value: p }, p)); });
-    prioSel.value = "Normal";
-    var assigneeSel = ui.h("select", { class: "field-input select-fixed", "aria-label": "Assign to" });
-    PAS.TASK_ASSIGNEES().forEach(function (n) { assigneeSel.appendChild(ui.h("option", { value: n }, n)); });
-    var policyInput = ui.h("input", { class: "field-input", type: "text", placeholder: "e.g. POL-2026-02233", "aria-label": "Related policy" });
-    var notesInput = ui.h("input", { class: "field-input", type: "text", placeholder: "Optional notes", "aria-label": "Notes" });
-    var msg = ui.h("div", { class: "field-hint" });
-    var addBtn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Add task");
-    var assigneeField = ui.field({ label: "Assign to" }, assigneeSel);
-    function syncType() { assigneeField.style.display = typeSel.value === "assigned" ? "" : "none"; }
-    typeSel.addEventListener("change", syncType);
-    syncType();
-    addBtn.addEventListener("click", function () {
-      var pid = policyInput.value.trim();
-      if (pid && !PAS.getPolicy(pid)) { msg.textContent = "No policy with the number " + pid + "."; return; }
-      var res = PAS.addTask({ title: titleInput.value, type: typeSel.value, assignee: assigneeSel.value, due: dueInput.value, priority: prioSel.value, policyId: pid || null, notes: notesInput.value });
-      if (!res.ok) { msg.textContent = res.error; return; }
-      titleInput.value = ""; policyInput.value = ""; notesInput.value = ""; msg.textContent = "";
-      view = typeSel.value === "assigned" ? "given" : "mine";
-      show = "open";
-      tabRow.setActive(view);
-      refresh();
-    });
-    var formRow = ui.h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", alignItems: "flex-end" } });
-    [ui.field({ label: "Type" }, typeSel), ui.field({ label: "Task" }, titleInput), ui.field({ label: "Due" }, dueInput), ui.field({ label: "Priority" }, prioSel), assigneeField,
-      ui.field({ label: "Policy (optional)" }, policyInput), ui.field({ label: "Notes" }, notesInput)].forEach(function (f) { f.style.marginBottom = "0"; formRow.appendChild(f); });
-    addBtn.style.height = "38px";
-    formRow.appendChild(addBtn);
-    var formPanel = ui.panel({ title: "New task", what: "Add a reminder for yourself, or assign a task to a colleague." }, [formRow, msg]);
-    page.appendChild(formPanel);
+    /* ---- new task: opens in a popup ---- */
+    function openNewTask() {
+      var dlg = null;
+      var typeSel = ui.h("select", { class: "field-input select-fixed", "aria-label": "Task type" });
+      [["reminder", "Reminder for me"], ["assigned", "Assign to someone"]].forEach(function (o) { typeSel.appendChild(ui.h("option", { value: o[0] }, o[1])); });
+      var titleInput = ui.h("input", { class: "field-input", type: "text", placeholder: "What needs doing?", "aria-label": "Task title" });
+      var dueInput = ui.h("input", { class: "field-input", type: "date", value: PAS.addDays(PAS.todayISO(), 1), "aria-label": "Due date" });
+      var prioSel = ui.h("select", { class: "field-input select-fixed", "aria-label": "Priority" });
+      PAS.TASK_PRIORITIES.forEach(function (p) { prioSel.appendChild(ui.h("option", { value: p }, p)); });
+      prioSel.value = "Normal";
+      var assigneeSel = ui.h("select", { class: "field-input select-fixed", "aria-label": "Assign to" });
+      PAS.TASK_ASSIGNEES().forEach(function (n) { assigneeSel.appendChild(ui.h("option", { value: n }, n)); });
+      var policyInput = ui.h("input", { class: "field-input", type: "text", placeholder: "e.g. POL-2026-02233", "aria-label": "Related policy" });
+      var notesInput = ui.h("input", { class: "field-input", type: "text", placeholder: "Optional notes", "aria-label": "Notes" });
+      var msg = ui.h("div", { class: "field-hint" });
+      var assigneeField = ui.field({ label: "Assign to" }, assigneeSel);
+      function syncType() { assigneeField.style.display = typeSel.value === "assigned" ? "" : "none"; }
+      typeSel.addEventListener("change", syncType);
+      syncType();
+      var addBtn = ui.h("button", { class: "btn tone-primary", type: "button" }, "Add task");
+      addBtn.addEventListener("click", function () {
+        var pid = policyInput.value.trim();
+        if (pid && !PAS.getPolicy(pid)) { msg.textContent = "No policy with the number " + pid + "."; return; }
+        var res = PAS.addTask({ title: titleInput.value, type: typeSel.value, assignee: assigneeSel.value, due: dueInput.value, priority: prioSel.value, policyId: pid || null, notes: notesInput.value });
+        if (!res.ok) { msg.textContent = res.error; return; }
+        view = typeSel.value === "assigned" ? "given" : "mine";
+        show = "open";
+        if (dlg) dlg.close();
+        tabRow.setActive(view);
+        refresh();
+        ui.renderToast({ title: "Task added", detail: titleInput.value.trim(), tone: "green" });
+      });
+      var cancelBtn = ui.h("button", { class: "btn", type: "button" }, "Cancel");
+      cancelBtn.addEventListener("click", function () { if (dlg) dlg.close(); });
+      var body = ui.h("div", {});
+      body.appendChild(ui.h("div", { class: "faint-note mb-9" }, "Add a reminder for yourself, or assign a task to a colleague."));
+      [ui.field({ label: "Type" }, typeSel), ui.field({ label: "Task" }, titleInput), ui.field({ label: "Due" }, dueInput), ui.field({ label: "Priority" }, prioSel), assigneeField,
+        ui.field({ label: "Policy (optional)" }, policyInput), ui.field({ label: "Notes" }, notesInput)].forEach(function (fld) { body.appendChild(fld); });
+      body.appendChild(msg);
+      dlg = ui.drawer({ width: 480, header: "New task", body: body, footer: [cancelBtn, addBtn] });
+      dlg.open();
+    }
+    var addTaskBtn = ui.h("button", { class: "btn tone-primary", type: "button" }, [PAS.icon("plus", { size: 13 }), document.createTextNode(" Add task")]);
+    addTaskBtn.addEventListener("click", openNewTask);
+    var actionRow = ui.h("div", { style: { display: "flex", justifyContent: "flex-end", margin: "4px 0 0" } });
+    actionRow.appendChild(addTaskBtn);
+    page.appendChild(actionRow);
 
     /* ---- list ---- */
     var tabRow = ui.tabs({ items: VIEWS.map(function (v) { return { key: v[0], label: v[1] }; }), active: view, onChange: function (k) { view = k; refresh(); } });
@@ -118,7 +129,7 @@
           return [title, t.type === "assigned" ? "Assigned" : "Reminder", t.assignee === me ? "Me" : t.assignee, dueCell, ui.pill(PRIORITY_TONE[t.priority] || "gray", t.priority), pol, ui.pill(t.status === "done" ? "green" : "amber", t.status === "done" ? "Done" : "Open"), actions];
         }),
         wrapCells: true,
-        emptyText: show === "done" ? "Nothing has been completed yet." : "Nothing here. Add a task above, or follow up on a payment from the Payments page.",
+        emptyText: show === "done" ? "Nothing has been completed yet." : "Nothing here. Use Add task, or follow up on a payment from a policy.",
       }));
     }
     refresh();

@@ -5998,7 +5998,7 @@ console.log("\n  billing plans, payments, follow-ups and tasks");
 
   /* The Tasks page. */
   var tasksTxt = renderText("tasks");
-  ["My reminders", "Assigned to others", "New task", "Open tasks"].forEach(function (n) {
+  ["My reminders", "Assigned to others", "Add task", "Open tasks"].forEach(function (n) {
     check(tasksTxt.indexOf(n) !== -1, 'the Tasks page shows "' + n + '"', 'the Tasks page is missing "' + n + '"');
   });
 

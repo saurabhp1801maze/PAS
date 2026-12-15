@@ -774,6 +774,7 @@
       wrap.appendChild(iconBox);
     }
     var mid = h("div", { style: { minWidth: "0", flex: "1" } });
+    if (opts.eyebrow) mid.appendChild(h("div", { class: "page-header-eyebrow" }, opts.eyebrow));
     /* §30: every page needs exactly one page-level <h1> — this was a plain <div> before, meaning
        screen-reader heading navigation found nothing to land on for the page title anywhere in
        the app. pageHeader() is the one place every page's title renders through, so fixing the

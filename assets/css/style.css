@@ -1104,3 +1104,312 @@ a.erd-ref:hover { border-color: var(--color-link); }
   table.data-table thead { display: table-header-group; }
   .table-scroll { overflow: visible !important; }
 }
+
+/* ================= APP THEME — WARM LIGHT =================
+   Applies to every page; it overrides the VDX navy/orange tokens and shell defined above (the
+   `body` prefix makes each rule win over the same base rule). White header band (the sidebar's
+   brand box + the topbar read as one full-width header with the logo top-left), white sidebar
+   with a soft rust-tint selected item, warm off-white canvas, rust accent taken from the VeriDex
+   mark's own #91321E / #C54E26, outline rust-text buttons, joined KPI strips with large figures,
+   sentence-case labels. Delete this section to return to the VDX navy theme. */
+body {
+
+  --color-brand:        #A93B1C; /* white on this = 6.6:1 */
+  --color-brand-dark:   #8A2F17;
+  --color-brand-light:  #FBEDE7;
+  --color-brand-gradient: linear-gradient(135deg, #A93B1C, #C54E26);
+  --color-link:         #A93B1C;
+  --color-focus:        #A93B1C;
+  --color-control-border: #E2DBD2;
+
+  --color-shell:        #FFFFFF;
+  --color-shell-accent: #F6F2EE;
+  --color-border-dark:  #EDE7E0;
+  --color-shell-text:   #2B2520;
+
+  --color-ink:          #221D19;
+  --color-ink-secondary:#5C534B;
+  --color-muted:        #766C63; /* 5.0:1 on white */
+  --color-surface:      #FAF7F4;
+  --color-panel:        #FFFFFF;
+  --color-panel-alt:    #FBF8F5;
+  --color-border:       #ECE6DF;
+  --color-disabled:     #E8E2DA;
+  --status-retired-bg:  #F3EEE9;
+
+  --color-chip-dark:        #2A231D;
+  --color-chip-dark-accent: #E9825F;
+  --shadow: 0 1px 2px rgba(60,40,20,.04);
+  /* The "indigo" tone normally aliases the brand colour. Rust would sit next to the danger red
+     (Cancelled) and amber (Bound) in the status donut and be indistinguishable, so on this page
+     indigo becomes a deep navy instead — clearly apart from red, amber and the bright info blue. */
+  --indigo: #2E3F57;
+  --indigo-bg: #E9EDF3;
+
+  /* Theme-only surfaces (so the dark set below can swap them in one place). */
+  --color-sidebar:      #FBF8F5;
+  --color-nav-hover:    #F5EDE7;
+  --color-nav-active:   #F6E2D8;
+  --color-topbar:       #FFFFFF;
+  --color-field:        #FFFFFF; /* buttons, chips, selects, inputs */
+  --color-brand-border: #EBC4B6;
+}
+body [data-tone="indigo"] { --tone-bg: var(--indigo-bg); --tone-fg: var(--indigo); }
+
+/* ================= DARK THEME =================
+   body[data-theme="dark"] — toggled from the topbar (moon/sun), saved in localStorage, defaults
+   to the OS preference. Deep navy-charcoal canvas, a slightly lifted navy shell (sidebar + topbar),
+   bright orange accent: solid orange selected nav item and primary button, neutral outline
+   buttons with white text, cream role chip. Text on solid orange is near-black (white on this
+   orange is only ~2.9:1); every other text pair is ≥4.5:1. */
+body[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-brand:        #FF7426;
+  --color-brand-dark:   #FF8C4A;
+  --color-brand-light:  #33200F;
+  --color-brand-border: #7A3A12;
+  --color-brand-gradient: linear-gradient(135deg, #FF6B1A, #FF8C4A);
+  --color-on-brand:     #170C04;
+  --color-link:         #FF8A4C;
+  --color-focus:        #FF7426;
+  --color-control-border: #344052;
+
+  --color-shell:        #182131;
+  --color-shell-accent: #222D3F;
+  --color-border-dark:  #2A3547;
+  --color-shell-text:   #D9DFE8;
+  --color-sidebar:      #182131;
+  --color-nav-hover:    #222D3F;
+  --color-nav-active:   #FF6B1A;
+  --color-topbar:       #182131;
+  --color-field:        #141C29;
+
+  --color-ink:          #F3F5F8;
+  --color-ink-secondary:#B8C1CE;
+  --color-muted:        #8E99AA; /* 5.9:1 on the panel */
+  --color-surface:      #0E141D;
+  --color-panel:        #121A25;
+  --color-panel-alt:    #19222F;
+  --color-border:       #273142;
+  --color-disabled:     #2A3547;
+
+  --status-draft:       #B3BDCB;  --status-draft-bg:      #222B39;
+  --status-review:      #F5B14C;  --status-review-bg:     #33250D;
+  --status-approved:    #86ACF6;  --status-approved-bg:   #17233A;
+  --status-published:   #6FD394;  --status-published-bg: #13291D;
+  --status-superseded:  #B79BF5;  --status-superseded-bg: #251E3B;
+  --status-retired:     #8E99AA;  --status-retired-bg:    #222B39;
+
+  --color-success:      #6FD394;  --color-success-bg:     #13291D;
+  --color-warning:      #F5B14C;  --color-warning-bg:     #33250D;
+  --color-danger:       #F2877F;  --color-danger-bg:      #351B1D;
+  --color-info:         #86ACF6;  --color-info-bg:        #17233A;
+
+  --outcome-accept:     #6FD394;  --outcome-accept-bg:    #13291D;
+  --outcome-decline:    #F2877F;  --outcome-decline-bg:   #351B1D;
+  --outcome-refer:      #F5B14C;  --outcome-refer-bg:     #33250D;
+  --outcome-load:       #B79BF5;  --outcome-load-bg:      #251E3B;
+  --outcome-restrict:   #86ACF6;  --outcome-restrict-bg:  #17233A;
+  --outcome-evidence:   #5FD3C3;  --outcome-evidence-bg:  #112A2A;
+
+  --indigo:             #9DB4DA;
+  --indigo-bg:          #1C2638;
+  /* The short tone aliases are declared on :root and resolve there, so they must be re-pointed
+     here or chart series would keep their light-theme colours. */
+  --green: var(--color-success); --red: var(--color-danger); --amber: var(--color-warning);
+  --blue: var(--color-info); --violet: var(--outcome-load); --gray: var(--color-muted);
+
+  --color-chip-dark:        #0A0F16;
+  --color-chip-dark-accent: #FF8C4A;
+  --shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+/* Dark sidebar: the stock logo (white lettering). */
+body[data-theme="dark"] .sidebar-brand { background-image: url("../veridex-logo.svg"); }
+body[data-theme="dark"] .sidebar.collapsed .sidebar-brand { background-image: none; }
+body[data-theme="dark"] .btn.tone-green,
+body[data-theme="dark"] .btn.tone-red { color: var(--color-on-brand); }
+/* Selected nav item: solid orange pill. */
+body[data-theme="dark"] .nav-item.active,
+body[data-theme="dark"] .nav-item.active svg { color: var(--color-on-brand); font-weight: 600; }
+/* Content sits straight on the canvas (no outer card); sections are the bordered cards. */
+body[data-theme="dark"] .page-content > div { background: transparent; border-color: transparent; box-shadow: none; }
+/* Outline buttons: neutral, white text; only primary is orange. */
+body[data-theme="dark"] .btn { color: var(--color-ink); }
+body[data-theme="dark"] .btn:hover:not(:disabled) { background: var(--color-panel-alt); border-color: var(--color-brand); }
+body[data-theme="dark"] .btn.tone-primary { color: var(--color-on-brand); }
+body[data-theme="dark"] .btn.tone-primary:hover:not(:disabled) { background: var(--color-brand-dark); }
+body[data-theme="dark"] .btn.ghost-link { color: var(--color-brand); }
+body[data-theme="dark"] .tab-btn.active { border-bottom-color: var(--color-brand); }
+/* Cream "Sandbox"-style role chip. */
+body[data-theme="dark"] .topbar .role-pill,
+body[data-theme="dark"] .topbar .pill[data-tone="indigo"] { background: #FCEFCF; color: #8A3A06; border-color: #FCEFCF; }
+
+/* Theme toggle button (topbar) — shares the boxed tool-button look. */
+.theme-btn { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.theme-btn .icon-sun { display: none; }
+body[data-theme="dark"] .theme-btn .icon-sun { display: block; }
+body[data-theme="dark"] .theme-btn .icon-moon { display: none; }
+
+/* ---- Sidebar: warm off-white panel, logo on its own (no header band) ---- */
+body .sidebar { width: 264px; padding: 0 14px 14px; background: var(--color-sidebar); border-inline-end: 1px solid var(--color-border); }
+body .sidebar.collapsed { width: 64px; padding-inline: 8px; }
+/* The stock logo has white lettering. Show the dark-lettering copy as a background on the brand
+   box (works in every browser, unlike `content: url()` on <img>, which Firefox ignores); the
+   <img> stays in place at opacity 0 so its alt text is still announced. */
+body .sidebar-brand {
+  height: 84px; min-height: 84px; margin: 0 0 10px; padding: 0 6px; border-bottom: none;
+  background: url("../veridex-logo-dark.svg") no-repeat 6px center / 150px auto;
+}
+body .sidebar-brand-logo { width: 150px; opacity: 0; }
+body .sidebar.collapsed .sidebar-brand { background-image: none; padding: 0; }
+
+/* ---- Sidebar nav: peach selected pill, rust text ---- */
+body .nav-group { margin-bottom: 18px; }
+body .nav-group-label { color: var(--color-ink-secondary); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; padding: 8px 12px 10px; }
+body .nav-item { min-height: 46px; padding-inline: 14px; gap: 14px; margin-bottom: 4px; border-radius: 10px; color: var(--color-shell-text); font-size: 15px; font-weight: 500; }
+body .nav-item svg { width: 18px; height: 18px; color: var(--color-ink-secondary); }
+body .nav-item:hover:not(.active) { background: var(--color-nav-hover); color: var(--color-ink); }
+body .nav-item.active { background: var(--color-nav-active); color: var(--color-brand); font-weight: 500; }
+body .nav-item.active svg { color: var(--color-brand); }
+body .reset-demo-btn,
+body .nav-collapse-btn { color: var(--color-ink-secondary); border-color: var(--color-control-border); }
+body .reset-demo-btn:hover,
+body .nav-collapse-btn:hover { color: var(--color-ink); border-color: var(--color-control-border); background: var(--color-nav-hover); }
+
+/* ---- Topbar: breadcrumb left (current page bold), boxed tool buttons right ---- */
+body .topbar { height: 84px; background: var(--color-topbar); border-bottom: 1px solid var(--color-border); padding: 0 24px; gap: 12px; }
+body .topbar-title { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--color-ink-secondary); font-size: 15.5px; font-weight: 400; }
+body .topbar-title .crumb-sep { color: var(--color-muted); }
+body .topbar-title .crumb-current { color: var(--color-ink); font-weight: 600; }
+body .mobile-nav-btn,
+body .bell-btn,
+body .search-btn,
+body .theme-btn,
+body .density-btn { width: 48px; height: 48px; border: 1px solid var(--color-border); background: var(--color-field); color: var(--color-ink); border-radius: 12px; font-size: 20px; }
+body .bell-btn svg { width: 18px; height: 18px; }
+body .bell-btn:hover,
+body .search-btn:hover,
+body .density-btn:hover,
+body .density-btn[aria-pressed="true"],
+body .theme-btn:hover,
+body .mobile-nav-btn:hover { background: var(--color-panel-alt); border-color: var(--color-control-border); color: var(--color-ink); }
+body .search-input { width: 260px; height: 48px; padding: 0 14px; background: var(--color-field); color: var(--color-ink); border: 1px solid var(--color-border); border-radius: 10px; font-size: 15px; }
+body .topbar .role-pill,
+body .topbar .pill[data-tone="indigo"] {
+  height: 40px; background: var(--color-field); color: var(--color-brand); border: 1px solid var(--color-border);
+  font-size: 14px; font-weight: 600; border-radius: 8px; padding: 0 12px; gap: 6px;
+}
+
+/* ---- Canvas + page header ---- */
+body .page-content { padding: 24px 24px 40px; }
+/* The page sits in one white rounded card on the warm canvas, as in the reference. */
+body .page-content > div { background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 18px; padding: 30px 28px 32px; box-shadow: var(--shadow); min-height: calc(100% - 4px); }
+/* Panels inside the card: no shadow, just a hairline, so they read as sections not floating cards. */
+body .page-content .panel, body .page-content .table-wrap, body .page-content .kpi-row { box-shadow: none; }
+
+/* Search: a visible search field (the button styled as an input) until opened. */
+body .search-btn { width: 280px; justify-content: flex-start; gap: 10px; padding: 0 14px; border-radius: 10px; font-family: var(--sans); font-size: 15px; color: var(--color-muted); }
+body .search-btn svg { width: 17px; height: 17px; }
+body .search-btn::after { content: "Search policies, customers"; white-space: nowrap; }
+body .search-wrap.open .search-btn { width: 48px; justify-content: center; padding: 0; }
+body .search-wrap.open .search-btn::after { content: none; }
+body .page-header { align-items: center; margin-bottom: 22px; gap: 16px; }
+body .page-header-icon { display: none; }
+body .page-header-eyebrow { font-size: 14px; font-weight: 500; color: var(--color-ink-secondary); margin-bottom: 8px; }
+body .page-header-title { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.25; }
+body .page-header-sub { font-size: 16px; color: var(--color-ink-secondary); margin-top: 6px; }
+
+/* ---- Status badges: rounded pill with a leading dot, sentence case ---- */
+body .status-badge { height: 26px; padding: 0 11px; gap: 6px; border-radius: 999px; font-size: 14px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+body .status-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+/* Pills inside table cells are statuses too — same dotted, sentence-weight treatment. */
+body table.data-table td .pill { height: 28px; padding: 0 11px; gap: 6px; font-size: 14px; font-weight: 500; }
+body table.data-table td .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+/* ---- Buttons: outline = white + rust text; primary = solid rust ---- */
+body .btn { height: 40px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--color-control-border); background: var(--color-field); color: var(--color-brand); font-size: 14px; font-weight: 600; }
+body .btn:hover:not(:disabled) { border-color: var(--color-brand); background: var(--color-brand-light); }
+body .btn.small { height: 32px; padding: 0 14px; font-size: 13px; }
+body .btn.tone-primary { background: var(--color-brand); color: var(--color-on-brand); border-color: var(--color-brand); }
+body .btn.tone-primary:hover:not(:disabled) { background: var(--color-brand-dark); }
+body .btn:disabled { background: var(--color-panel-alt); color: var(--color-muted); border-color: var(--color-border); }
+body .btn.ghost-link { height: auto; padding: 0; border: none; background: none; color: var(--color-brand); font-size: 13.5px; }
+
+/* ---- Filters / controls ---- */
+body .filter-block { gap: 12px; margin-bottom: 18px; }
+body .label-11.mb-9 { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--color-ink-secondary); }
+body .field-input,
+body .register-select { background-color: var(--color-field); border: 1px solid var(--color-control-border); border-radius: 8px; color: var(--color-ink); font-size: 13.5px; font-weight: 500; }
+body .field-input:focus,
+body .register-select:focus { border-color: var(--color-brand); }
+body .chip { border: 1px solid var(--color-control-border); background: var(--color-field); color: var(--color-ink-secondary); font-size: 12.5px; font-weight: 600; padding: 6px 13px; }
+body .chip.active { background: var(--color-brand-light); border-color: var(--color-brand-border); color: var(--color-brand); }
+body .period-toggle-label { color: var(--color-ink-secondary); letter-spacing: 0; text-transform: none; font-size: 13px; font-weight: 600; }
+
+/* ---- Tabs: active = ink, semibold, dark underline (as in the reference) ---- */
+body .tabs { gap: 26px; margin-bottom: 22px; padding-inline: 6px; }
+body .tab-btn { height: 52px; padding: 0 4px; font-size: 16px; font-weight: 400; color: var(--color-ink-secondary); }
+body .tab-btn.active { color: var(--color-ink); border-bottom-color: var(--color-ink); font-weight: 600; }
+
+/* ---- Section headings ("Operations", "Current portfolio snapshot", …) ---- */
+body .kpi-section { margin-bottom: 26px; }
+body .kpi-section-head { margin-bottom: 12px; gap: 10px; }
+body .kpi-section-label { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; text-transform: none; color: var(--color-ink); }
+body .kpi-section-sub { font-size: 13px; color: var(--color-ink-secondary); }
+
+/* ---- KPI strip: one joined card, hairline dividers, large figures ---- */
+body .kpi-row { gap: 1px; background: var(--color-border); border: 1px solid var(--color-border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
+body .kpi-card { border: none; border-radius: 0; padding: 20px 22px; }
+body .kpi-card.clickable:hover,
+body .kpi-card.clickable:focus-visible { box-shadow: inset 0 0 0 1px var(--color-brand); background: var(--color-panel-alt); }
+body .kpi-label { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--color-ink-secondary); }
+body .kpi-value-row { margin-top: 10px; }
+body .kpi-value { font-size: 24px; font-weight: 600; letter-spacing: -0.4px; }
+body .kpi-delta { font-size: 13px; }
+body .kpi-card.clickable::after { color: var(--color-brand); font-size: 12px; }
+
+/* ---- Panels, tables, lists ---- */
+body .panel { border-radius: 16px; padding: 26px 26px; border-color: var(--color-border); }
+body .panel-head { margin-bottom: 18px; }
+body .panel-title { font-size: 19px; font-weight: 700; letter-spacing: -0.2px; }
+body .faint-note { font-size: 14px; color: var(--color-ink-secondary); }
+body .table-wrap { border-radius: 14px; }
+body table.data-table { font-size: 15px; }
+body table.data-table thead tr { background: var(--color-panel-alt); }
+body table.data-table th { text-transform: none; letter-spacing: 0; font-size: 14.5px; font-weight: 600; color: var(--color-ink); padding: 20px 18px; }
+body table.data-table td { padding: 20px 18px; }
+body table.data-table th.th-sorted .th-sort-arrow { color: var(--color-ink); }
+/* Pager text sized to match the larger table type. */
+body .table-pager-meta,
+body .table-pager-page { font-size: 14px; }
+body .two-col-grid,
+body .three-col-grid { gap: 20px; margin-bottom: 20px; }
+body .queue-item { padding: 14px 0; }
+body .queue-item-title { font-size: 15px; font-weight: 600; }
+body .queue-item-sub { font-size: 13.5px; color: var(--color-ink-secondary); }
+body .queue-item-metric { font-size: 13px; }
+body .hbar-head,
+body .donut-legend-label,
+body .donut-legend-value { font-size: 13.5px; }
+body .hbar-track { height: 6px; }
+body .pill { font-size: 12px; }
+
+@media (max-width: 760px) {
+  body .page-content { padding: 12px 10px 26px; }
+  body .page-content > div { padding: 18px 14px; border-radius: 14px; }
+  body .search-btn { width: 40px; justify-content: center; padding: 0; }
+  body .search-btn::after { content: none; }
+  body .topbar { height: 64px; padding: 0 12px; gap: 8px; }
+  body .topbar-title { font-size: 14px; }
+  body .mobile-nav-btn,
+  body .bell-btn,
+  body .search-btn,
+  body .theme-btn,
+  body .density-btn { width: 40px; height: 40px; border-radius: 10px; }
+  body .sidebar { width: min(300px, 86vw); }
+  body .sidebar.collapsed .sidebar-brand { background-image: url("../veridex-logo-dark.svg"); padding: 0 6px; }
+  body[data-theme="dark"] .sidebar.collapsed .sidebar-brand { background-image: url("../veridex-logo.svg"); }
+  body .page-header { flex-wrap: wrap; }
+  body .page-header-title { font-size: 24px; }
+}

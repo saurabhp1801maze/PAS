@@ -7,6 +7,50 @@
   var PAS = global.PAS;
   var ui = PAS.ui;
 
+  /* Light/dark theme. Saved choice wins; with none saved, follow the OS setting. Applied right
+     away (this script runs at the end of <body>, before the page renders its content) so a dark
+     page doesn't paint light first. */
+  var THEME_KEY = "pas-theme";
+  function savedTheme() {
+    try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; }
+  }
+  function systemTheme() {
+    return global.matchMedia && global.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  function applyTheme(theme) { document.body.setAttribute("data-theme", theme); }
+  applyTheme(savedTheme() || systemTheme());
+
+  function wireTheme() {
+    var topbar = document.getElementById("topbar");
+    var bellBtn = document.getElementById("bell-btn");
+    if (!topbar || !bellBtn || document.getElementById("theme-btn")) return;
+    var SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="';
+    var btn = ui.h("button", { class: "theme-btn", id: "theme-btn", type: "button" });
+    btn.innerHTML =
+      SVG + 'icon-moon"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>' +
+      SVG + 'icon-sun"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2.5M12 20v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M1.5 12H4M20 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg>';
+    function sync() {
+      var dark = document.body.getAttribute("data-theme") === "dark";
+      btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      btn.setAttribute("aria-pressed", String(dark));
+      btn.title = dark ? "Light theme" : "Dark theme";
+    }
+    btn.addEventListener("click", function () {
+      var next = document.body.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(next);
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* private mode: still toggles for this page */ }
+      sync();
+    });
+    /* Follow OS changes live, until the user picks a theme themselves. */
+    if (global.matchMedia) {
+      var mq = global.matchMedia("(prefers-color-scheme: dark)");
+      var onChange = function () { if (!savedTheme()) { applyTheme(systemTheme()); sync(); } };
+      if (mq.addEventListener) mq.addEventListener("change", onChange); else if (mq.addListener) mq.addListener(onChange);
+    }
+    sync();
+    topbar.insertBefore(btn, bellBtn);
+  }
+
   /* §12 dirty-state warning: a native confirm() before leaving a page with unsaved input.
      Every page here is a real HTML document (no client-side router), so a plain `beforeunload`
      listener already fires for all four vectors the framework lists — nav-item click, browser
@@ -394,7 +438,14 @@
     var pageKey = document.body.getAttribute("data-page");
     var meta = pageKey && PAS.PAGE_META[pageKey];
     if (!el || !meta) return;
-    el.textContent = meta.title.split(" / ").join(" › ");
+    /* "Module / Page": earlier segments muted, the current page bold. */
+    var parts = meta.title.split(" / ");
+    el.textContent = "";
+    parts.forEach(function (part, i) {
+      if (i > 0) el.appendChild(ui.h("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"));
+      var last = i === parts.length - 1;
+      el.appendChild(ui.h("span", { class: last ? "crumb-current" : "crumb", "aria-current": last ? "page" : null }, part));
+    });
   }
 
   function init() {
@@ -408,6 +459,7 @@
     wireMobileNav();
     wireDirtyStateWarning();
     wireSearch();
+    wireTheme();
     wireBell();
     wireRole();
     wireNavForRole();

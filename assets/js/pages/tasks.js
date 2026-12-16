@@ -16,7 +16,7 @@
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({
-      icon: "check-square", tone: "indigo", title: "Tasks", sub: "Your reminders and the work you have given to others",
+      icon: "check-square", tone: "indigo", title: "Task management", sub: "Your reminders and the work you have given to others",
       what: "A reminder is a task for you. Assigning a task gives it to someone else and keeps it on your list until it is done.",
       why: "Follow-ups on payments and policy conditions become tasks, so nothing waits on memory.",
     }));

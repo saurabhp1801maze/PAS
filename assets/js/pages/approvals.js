@@ -35,7 +35,7 @@
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({
-      icon: "inbox", tone: "amber", title: "Pending Approvals", sub: "Every request received, not yet decided — across every desk",
+      icon: "inbox", tone: "amber", title: "Workbench", sub: "Every request received, not yet decided — across every desk",
       what: "A cross-type index of every held transaction, wherever it came from — except Underwriting referrals, decided from their own desk.",
       why: "Held means untouched — the policy stays exactly as it was until an underwriter reviews the request's full context and decides.",
     }));
@@ -67,7 +67,7 @@
     filters.appendChild(typeSelect);
 
     var slaSelect = ui.h("select", { class: "register-select", title: "SLA = Service Level Agreement — the turnaround commitment this request is held against." });
-    [["All", "All SLA"], ["at-risk", "At risk (≤24h)"], ["breached", "Breached"]].forEach(function (opt) {
+    [["All", "All SLA"], ["at-risk", "At risk (due within 1 day)"], ["breached", "Breached"]].forEach(function (opt) {
       slaSelect.appendChild(ui.h("option", { value: opt[0] }, opt[1]));
     });
     filters.appendChild(slaSelect);
@@ -134,7 +134,7 @@
       var start = pageIndex * pageSize;
       var pageRows = rows.slice(start, start + pageSize);
       tableContainer.appendChild(ui.dataTable({
-        columns: [{ label: "#", what: "This request's place in the list: highest priority first, then breached SLA, then soonest to breach." }, { label: "Priority", what: "How soon this should be worked.", rule: "Auto: High if the SLA is breached or within 24h, Normal within 72h, otherwise Low. A priority you set yourself replaces it." }, "Policy", "Insured", { label: "Type", what: "Which kind of transaction is held." }, "Requested by", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours until it breaches that commitment (demo clock, not the real calendar)." }, { label: "Why it is held", what: "What was submitted, and by whom.", rule: "Material endorsements, fraud cancellations and authority referrals always hold." }, { label: "Effective", what: "Business date it would take effect." }, ""],
+        columns: [{ label: "#", what: "This request's place in the list: highest priority first, then breached SLA, then soonest to breach." }, { label: "Priority", what: "How soon this should be worked.", rule: "Auto: High if the SLA is breached or due within 1 day, Normal if due within 3 days, otherwise Low. A priority you set yourself replaces it." }, "Policy", "Insured", { label: "Type", what: "Which kind of transaction is held." }, "Requested by", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Days left before it breaches that commitment (demo clock, not the real calendar)." }, { label: "Effective", what: "Business date it would take effect." }, ""],
         rows: pageRows.map(function (t, i) {
           /* Rank in the sorted, paginated list — not the transaction's position in its own
              policy's ledger (t.h.seq). This table spans many different policies, so ledger
@@ -144,11 +144,10 @@
              already sorted by. */
           var seqSpan = ui.h("span", { style: { fontFamily: "var(--mono)", fontSize: "11.5px", color: "var(--color-muted)" } }, "#" + (start + i + 1));
           var idSpan = ui.cellId(t.p.id);
-          var detailSpan = ui.h("span", { style: { fontSize: "12px", color: "var(--color-ink-secondary)", whiteSpace: "normal", display: "inline-block", maxWidth: "300px" } }, t.h.detail);
           var sla = slaOf(t);
           var reviewBtn = ui.h("button", { class: "btn small tone-primary" }, "Review →");
           reviewBtn.addEventListener("click", function () { openReview(t); });
-          return [seqSpan, priorityCell(t), idSpan, t.p.holder, ui.modulePill(t.h.type), ui.requestedByCell(t), ui.pill(sla.breached ? "red" : "amber", sla.remainingHours + "h"), detailSpan, PAS.fmtDate(t.h.date), reviewBtn];
+          return [seqSpan, priorityCell(t), idSpan, t.p.holder, ui.modulePill(t.h.type), ui.requestedByCell(t), ui.pill(sla.breached ? "red" : "amber", PAS.slaLabel(sla)), PAS.fmtDate(t.h.date), reviewBtn];
         }),
         emptyText: "Nothing awaiting approval.",
       }));

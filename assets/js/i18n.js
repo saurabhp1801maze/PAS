@@ -11,7 +11,7 @@
 
   var STRINGS = {
     en: {
-      "nav.dashboard": "Dashboard", "nav.approvals": "Pending approvals",
+      "nav.dashboard": "Dashboard", "nav.approvals": "Workbench",
       "nav.endorsement-desk": "Endorsements", "nav.cancellation-desk": "Cancellation",
       "nav.reinstatement-desk": "Reinstatement", "nav.renewal-desk": "Renewal",
       "nav.registry": "Policy register", "nav.brokers": "Brokers", "nav.mgas": "MGA",

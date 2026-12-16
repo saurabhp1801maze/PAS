@@ -387,7 +387,7 @@ console.log("\n  content spot-checks");
       "Active policies",
       "Policies expiring in",
       "Pending endorsement requests",
-      "Pending approvals",
+      "Workbench",
       "Bound, awaiting automatic issuance",
       "Renewals completed",
       "Reinstatements completed",
@@ -653,7 +653,7 @@ console.log("\n  dashboard regression checks (F-15, F-16, KPI redesign)");
       "  FAIL  split totals coincide with the old double-counted formula — test is not discriminating",
     );
   }
-  var mPending = txt.match(/Pending approvals[^\d]*(\d+)/);
+  var mPending = txt.match(/Workbench[^\d]*(\d+)/);
   if (!mPending) {
     fails++;
     console.log('  FAIL  could not find rendered "Pending approvals" value');
@@ -2803,7 +2803,7 @@ console.log(
       "  PASS  adding a locale and switching to it genuinely changes resolved output — the seam is real, not decorative",
     );
 
-  if (PASi.t("nav.approvals", "Pending approvals") !== "Pending approvals") {
+  if (PASi.t("nav.approvals", "Workbench") !== "Workbench") {
     fails++;
     console.log(
       "  FAIL  a key missing from the active (es) locale should fail back to English, not the raw key",

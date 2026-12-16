@@ -451,6 +451,18 @@
     return { hours: hours, deadline: new Date(deadline).toISOString(), remainingHours: remaining, breached: remaining < 0 };
   };
 
+  /* How an SLA is shown to people: in days, never raw hours. */
+  function daysText(n) { return n + (n === 1 ? " day" : " days"); }
+  PAS.slaLabel = function (sla) {
+    var days = Math.floor(Math.abs(sla.remainingHours) / 24);
+    if (sla.breached) return days ? "Overdue by " + daysText(days) : "Overdue";
+    return days ? daysText(days) + " left" : "Due today";
+  };
+  PAS.slaTargetLabel = function (hours) {
+    if (typeof hours !== "number") return hours || "—";
+    return hours < 24 ? "Same day" : daysText(Math.ceil(hours / 24));
+  };
+
   PAS.approveTxnStep = function (policyId, txnId) {
     return PAS._patchPolicy(policyId, function (p) {
       var txn = p.history.find(function (h) { return h.id === txnId; });

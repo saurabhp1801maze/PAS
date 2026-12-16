@@ -51,7 +51,7 @@
 
       var right = [];
       right.push(ui.tipLabel({ text: "Handling", what: "Commitments attached to this request.", className: "label-11 block mb-10" }));
-      right.push(ui.kv({ k: "SLA target", v: SLA[category] + " hours", what: "SLA = Service Level Agreement: the turnaround commitment for this category.", why: "Each category has its own — they are not uniform." }));
+      right.push(ui.kv({ k: "SLA target", v: PAS.slaTargetLabel(SLA[category]), what: "SLA = Service Level Agreement: the turnaround commitment for this category.", why: "Each category has its own — they are not uniform." }));
       right.push(ui.kv({ k: "Rating relevant", v: escalate ? "Yes — escalate" : "No", what: "Whether this touches a rating factor.", rule: "Rating-relevant requests must become endorsements, not notes." }));
       right.push(ui.kv({ k: "Channel", v: channel, what: "How the customer got in touch.", why: "All channels write to one ledger." }));
 

@@ -90,7 +90,7 @@ A rating-engine hand-off is simulated end to end from **Integration → Import q
 | **Held transactions** | Pending changes leave the policy untouched until an admin approves or declines |
 | **Multi-level approval** | Supervisor/Carrier approval steps on material/high-value transactions |
 | **SLA tracking** | Pending queue shows hours until SLA breach |
-| **Bulk approve** | Immaterial endorsements approved in one action from Pending approvals |
+| **Bulk approve** | Immaterial endorsements approved in one action from the Workbench |
 | **Segregation of duties** | Initiator cannot approve their own request |
 | **PAS admin authority** | Role and amount limits enforced on admin actions |
 | **Policy status** | Submitted → Referred → Bound → Active → Cancelled / Expired / Non-renewed / Declined |
@@ -150,7 +150,7 @@ The activity feed in the demo shows: **request → response → event → consum
 | Screen | PAS purpose |
 |---|---|
 | **Dashboard** | Operational view — pending work, renewal pipeline, bound/issue queue, book KPIs, period-aware financial performance, loss ratio/claims charts |
-| **Pending approvals** | Single queue of all held policy transactions awaiting admin decision (Underwriting referrals excluded — those are decided from the Underwriting desk itself) |
+| **Workbench** | Single queue of all held policy transactions awaiting admin decision (Underwriting referrals excluded — those are decided from the Underwriting desk itself) |
 | **Admin Configuration** | Roles, permissions and invited users — Super Admin/Admin see and manage everything, Broker/MGA/Carrier are scoped to their own book by default, and all are fully editable (plus custom roles). Client-side only: no real auth, server-side enforcement, or email delivery — see the callout on the screen itself. |
 | **Decision desks** | Issue, Endorsement, Cancellation, Reinstatement, Renewal, Transfer, Servicing |
 | **Audit logs** | Every policy transaction across the book, read-only (no submission, underwriting, bind or servicing rows) |
@@ -193,7 +193,7 @@ These appear in the demo for **integration context** but are **not PAS responsib
 
 ### Administer a cancellation
 1. **Cancellation desk** → log request (reason, initiator, effective date)  
-2. **Pending approvals** → review derived type, refund basis, notice check  
+2. **Workbench** → review derived type, refund basis, notice check  
 3. Approve → status **Cancelled**, notice document recorded, `policyCancelled` event fired  
 
 ### Process a renewal

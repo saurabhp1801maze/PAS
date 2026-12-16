@@ -1884,7 +1884,7 @@ var CLAIMS_BY_ID = {
     ] },
     { resource: "Transactions", base: "/api/v1/transactions", endpoints: [
       ["GET", "/api/v1/transactions", "The full append-only ledger across the book.", "Backs the Audit logs page."],
-      ["GET", "/api/v1/transactions?status=pending", "Cross-type index of held transactions.", "Backs Pending approvals; a held transaction leaves the policy untouched."],
+      ["GET", "/api/v1/transactions?status=pending", "Cross-type index of held transactions.", "Backs the Workbench; a held transaction leaves the policy untouched."],
       ["POST", "/api/v1/transactions/{txnId}/approve", "Commits a held transaction.", "The single write path for every decision desk."],
       ["POST", "/api/v1/transactions/{txnId}/reject", "Declines a held transaction.", "The policy is left exactly as it was."],
     ] },
@@ -1914,7 +1914,7 @@ var CLAIMS_BY_ID = {
      gone. Admin Configuration is its own trailing group so it always renders last, below every
      other section, matching where an admin/settings entry conventionally sits. */
   PAS.NAV = [
-    { label: "Workspace", items: [["dashboard", "Dashboard", "layout-dashboard", "index.html"], ["approvals", "Pending approvals", "inbox", "approvals.html"], ["tasks", "Tasks", "check-square", "tasks.html"]] },
+    { label: "Workspace", items: [["dashboard", "Dashboard", "layout-dashboard", "index.html"], ["approvals", "Workbench", "inbox", "approvals.html"], ["tasks", "Task management", "check-square", "tasks.html"]] },
     { label: "Decision desks", items: [
       // ["uw-desk", "Issue Policy", "clipboard-check", "underwriting.html"],
       // ["issue-desk", "Issue", "stamp", "issue.html"],
@@ -1950,7 +1950,7 @@ var CLAIMS_BY_ID = {
      this is also the key PAS.PAGE_APIS lists each screen's endpoints under. */
   PAS.PAGE_META = {
     dashboard: { nav: "dashboard", title: "Workspace / Dashboard" },
-    approvals: { nav: "approvals", title: "Workspace / Pending approvals" },
+    approvals: { nav: "approvals", title: "Workspace / Workbench" },
     "admin-config": { nav: "admin-config", title: "Workspace / Admin Configuration" },
     "uw-desk": { nav: "uw-desk", title: "Decision desks / Underwriting" },
     "uw-detail": { nav: "uw-desk", title: "Decision desks / Underwriting" },
@@ -1975,7 +1975,7 @@ var CLAIMS_BY_ID = {
     carriers: { nav: "carriers", title: "Records / Reinsurer" },
     customers: { nav: "customers", title: "Records / Customers" },
     workbench: { nav: "workbench", title: "Records / Audit logs" },
-    tasks: { nav: "tasks", title: "Workspace / Tasks" },
+    tasks: { nav: "tasks", title: "Workspace / Task management" },
     documents: { nav: "documents", title: "Records / Documents" },
     loyalty: { nav: "loyalty", title: "Records / Loyalty" },
     terms: { nav: "terms", title: "Records / Terms & Conditions" },

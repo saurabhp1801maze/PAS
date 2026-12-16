@@ -2328,7 +2328,7 @@ var CLAIMS_BY_ID = {
   PAS.getPolicies = loadPolicies;
   PAS.getPolicy = function (id) { return loadPolicies().find(function (p) { return p.id === id; }); };
   PAS.resetDemoData = function () {
-    try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem("pas.api.v1"); sessionStorage.removeItem(FLASH_KEY); ["pas.payments.v1", "pas.followups.v1", "pas.tasks.v1"].forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ }
+    try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem("pas.api.v1"); sessionStorage.removeItem(FLASH_KEY); ["pas.payments.v1", "pas.followups.v1", "pas.tasks.v1", "pas.approvalPriority.v1"].forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ }
     location.href = "index.html";
   };
   /* The record's real lifecycle status (7 values) is what every rule in this app keys off of —

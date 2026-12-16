@@ -1344,5 +1344,26 @@
     return { ok: true };
   };
 
+  /* ---- priority of a pending approval: suggested from its SLA, unless a person has set one ---- */
+  var APPROVAL_PRIORITY_KEY = "pas.approvalPriority.v1";
+  function approvalKey(t) { return t.p.id + "#" + t.h.id; }
+  PAS.suggestedApprovalPriority = function (t) {
+    var sla = PAS.getTxnSla(t.h);
+    if (sla.breached || sla.remainingHours <= 24) return "High";
+    return sla.remainingHours <= 72 ? "Normal" : "Low";
+  };
+  PAS.approvalPriorityOf = function (t) {
+    var set = readStore(APPROVAL_PRIORITY_KEY, {})[approvalKey(t)];
+    var manual = PAS.TASK_PRIORITIES.indexOf(set) !== -1;
+    return { value: manual ? set : PAS.suggestedApprovalPriority(t), manual: manual };
+  };
+  /* Any value that is not a priority clears the choice, so the item follows its SLA again. */
+  PAS.setApprovalPriority = function (t, value) {
+    var all = readStore(APPROVAL_PRIORITY_KEY, {});
+    if (PAS.TASK_PRIORITIES.indexOf(value) !== -1) all[approvalKey(t)] = value;
+    else delete all[approvalKey(t)];
+    writeStore(APPROVAL_PRIORITY_KEY, all);
+  };
+
   PAS.checkBinderExpiries();
 })(window);

@@ -8,8 +8,12 @@
     return PAS.getTxnSla ? PAS.getTxnSla(t.h) : { remainingHours: 0, breached: false };
   }
 
+  function rankOf(t) { return PAS.TASK_PRIORITIES.indexOf(PAS.approvalPriorityOf(t).value); }
+
   function sortByUrgency(list) {
     return list.slice().sort(function (a, b) {
+      var pa = rankOf(a), pb = rankOf(b);
+      if (pa !== pb) return pa - pb;
       var sa = slaOf(a), sb = slaOf(b);
       if (sa.breached !== sb.breached) return sa.breached ? -1 : 1;
       if (sa.remainingHours !== sb.remainingHours) return sa.remainingHours - sb.remainingHours;
@@ -27,7 +31,7 @@
        not this general cross-desk queue, so listing them here again has no use. */
     var pending = PAS.allTxns(policies).filter(function (t) { return t.h.status === "Pending" && t.h.type !== "Underwriting"; });
     var types = ["All"].concat(Array.from(new Set(pending.map(function (t) { return t.h.type; }))).filter(function (ty) { return ty !== "Transfer"; }).sort());
-    var q = "", typeF = "All", slaF = "All";
+    var q = "", typeF = "All", slaF = "All", prioF = "All";
 
     var page = ui.h("div", {});
     page.appendChild(ui.pageHeader({
@@ -67,6 +71,12 @@
       slaSelect.appendChild(ui.h("option", { value: opt[0] }, opt[1]));
     });
     filters.appendChild(slaSelect);
+
+    var prioSelect = ui.h("select", { class: "register-select", title: "Priority" });
+    ["All"].concat(PAS.TASK_PRIORITIES).forEach(function (p) {
+      prioSelect.appendChild(ui.h("option", { value: p }, p === "All" ? "All priorities" : p));
+    });
+    filters.appendChild(prioSelect);
     toolbar.appendChild(filters);
     page.appendChild(toolbar);
 
@@ -83,7 +93,8 @@
       var slaOk = slaF === "All"
         || (slaF === "breached" && sla.breached)
         || (slaF === "at-risk" && !sla.breached && sla.remainingHours <= 24);
-      return textOk && typeOk && slaOk;
+      var prioOk = prioF === "All" || PAS.approvalPriorityOf(t).value === prioF;
+      return textOk && typeOk && slaOk && prioOk;
     }
 
     function openReview(t) {
@@ -95,11 +106,25 @@
       location.href = PAS.DETAIL_URL_OF[desk] + "?policy=" + encodeURIComponent(t.p.id) + "&txn=" + encodeURIComponent(t.h.id);
     }
 
+    function priorityCell(t) {
+      var prio = PAS.approvalPriorityOf(t);
+      var sel = ui.h("select", { class: "register-select", "aria-label": "Priority for " + t.p.id, title: prio.manual ? "Set by hand. Choose Auto to follow the SLA again." : "Suggested from the SLA. Choose a priority to set your own." });
+      sel.appendChild(ui.h("option", { value: "" }, "Auto (" + PAS.suggestedApprovalPriority(t) + ")"));
+      PAS.TASK_PRIORITIES.forEach(function (p) { sel.appendChild(ui.h("option", { value: p }, p)); });
+      sel.value = prio.manual ? prio.value : "";
+      sel.addEventListener("change", function () {
+        PAS.setApprovalPriority(t, sel.value);
+        buildTable();
+        ui.renderToast({ title: "Priority updated", detail: t.p.id + ": " + PAS.approvalPriorityOf(t).value + (sel.value ? "" : " (from the SLA)"), tone: "green" });
+      });
+      return sel;
+    }
+
     var pageSize = 10, pageIndex = 0;
     function buildTable() {
       var rows = sortByUrgency(pending.filter(match));
       tableContainer.innerHTML = "";
-      if (q || typeF !== "All" || slaF !== "All") {
+      if (q || typeF !== "All" || slaF !== "All" || prioF !== "All") {
         tableContainer.appendChild(ui.h("div", { class: "faint-note mb-9" }, "Showing " + rows.length + " of " + pending.length + " pending."));
       }
       var total = rows.length;
@@ -109,7 +134,7 @@
       var start = pageIndex * pageSize;
       var pageRows = rows.slice(start, start + pageSize);
       tableContainer.appendChild(ui.dataTable({
-        columns: [{ label: "#", what: "This request's priority rank in the list — most urgent (breached SLA, then soonest to breach) first." }, "Policy", "Insured", { label: "Type", what: "Which kind of transaction is held." }, "Requested by", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours until it breaches that commitment (demo clock, not the real calendar)." }, { label: "Why it is held", what: "What was submitted, and by whom.", rule: "Material endorsements, fraud cancellations and authority referrals always hold." }, { label: "Effective", what: "Business date it would take effect." }, ""],
+        columns: [{ label: "#", what: "This request's place in the list: highest priority first, then breached SLA, then soonest to breach." }, { label: "Priority", what: "How soon this should be worked.", rule: "Auto: High if the SLA is breached or within 24h, Normal within 72h, otherwise Low. A priority you set yourself replaces it." }, "Policy", "Insured", { label: "Type", what: "Which kind of transaction is held." }, "Requested by", { label: "SLA", what: "SLA = Service Level Agreement: the turnaround this request is committed to. Hours until it breaches that commitment (demo clock, not the real calendar)." }, { label: "Why it is held", what: "What was submitted, and by whom.", rule: "Material endorsements, fraud cancellations and authority referrals always hold." }, { label: "Effective", what: "Business date it would take effect." }, ""],
         rows: pageRows.map(function (t, i) {
           /* Rank in the sorted, paginated list — not the transaction's position in its own
              policy's ledger (t.h.seq). This table spans many different policies, so ledger
@@ -123,7 +148,7 @@
           var sla = slaOf(t);
           var reviewBtn = ui.h("button", { class: "btn small tone-primary" }, "Review →");
           reviewBtn.addEventListener("click", function () { openReview(t); });
-          return [seqSpan, idSpan, t.p.holder, ui.modulePill(t.h.type), ui.requestedByCell(t), ui.pill(sla.breached ? "red" : "amber", sla.remainingHours + "h"), detailSpan, PAS.fmtDate(t.h.date), reviewBtn];
+          return [seqSpan, priorityCell(t), idSpan, t.p.holder, ui.modulePill(t.h.type), ui.requestedByCell(t), ui.pill(sla.breached ? "red" : "amber", sla.remainingHours + "h"), detailSpan, PAS.fmtDate(t.h.date), reviewBtn];
         }),
         emptyText: "Nothing awaiting approval.",
       }));
@@ -147,6 +172,7 @@
     searchInput.addEventListener("input", function () { q = searchInput.value; pageIndex = 0; buildTable(); });
     typeSelect.addEventListener("change", function () { typeF = typeSelect.value; pageIndex = 0; buildTable(); });
     slaSelect.addEventListener("change", function () { slaF = slaSelect.value; pageIndex = 0; buildTable(); });
+    prioSelect.addEventListener("change", function () { prioF = prioSelect.value; pageIndex = 0; buildTable(); });
     buildTable();
 
     var root = document.getElementById("page-content");

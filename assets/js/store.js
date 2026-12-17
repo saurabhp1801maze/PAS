@@ -2021,7 +2021,7 @@ var CLAIMS_BY_ID = {
   PAS.NAV.forEach(function (g) { g.items.forEach(function (it) { ALL_NAV_KEYS.push(it[0]); }); });
   var OPS_DESK_KEYS = ["endorsement-desk", "cancellation-desk", "reinstatement-desk", "renewal-desk", "servicing-desk", "transfer-desk"];
   /* Decision desks belong to those who decide: the MGA and the reinsurer see them, a broker does not. */
-  var BROKER_NAV = ALL_NAV_KEYS.filter(function (k) { return OPS_DESK_KEYS.concat(["approvals", "terms", "admin-config"]).indexOf(k) === -1; }).concat(["import-quote"]);
+  var BROKER_NAV = ALL_NAV_KEYS.filter(function (k) { return OPS_DESK_KEYS.concat(["approvals", "terms", "admin-config"]).indexOf(k) === -1; });
   var MGA_NAV = ALL_NAV_KEYS.filter(function (k) { return ["approvals", "terms", "admin-config"].indexOf(k) === -1; });
 
   var DEFAULT_ROLES = {

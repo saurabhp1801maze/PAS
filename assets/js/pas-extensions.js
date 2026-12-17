@@ -963,28 +963,12 @@
     // if (deskGroup && !deskGroup.items.some(function (it) { return it[0] === "advanced-desk"; })) {
     //   deskGroup.items.push(["advanced-desk", "Advanced PAS", "layers", "advanced-admin.html"]);
     // }
-    /* Integration section: import-quote.html. */
-    if (!PAS.NAV.some(function (g) { return g.label === "Integration"; })) {
-      /* Inserted before "Admin" (if present) rather than pushed to the very end, so Admin
-         Configuration stays the last thing in the sidebar regardless of what else this file
-         appends to PAS.NAV. */
-      var integrationGroup = { label: "Integration", items: [] };
-      var adminIdx = PAS.NAV.findIndex(function (g) { return g.label === "Admin"; });
-      if (adminIdx === -1) PAS.NAV.push(integrationGroup);
-      else PAS.NAV.splice(adminIdx, 0, integrationGroup);
-    }
-    var intGroup = PAS.NAV.find(function (g) { return g.label === "Integration"; });
-    if (intGroup && !intGroup.items.some(function (it) { return it[0] === "import-quote"; })) {
-      intGroup.items.push(["import-quote", "Import quote", "arrow-down-left", "import-quote.html"]);
-    }
   }
   PAS.PAGE_META["advanced-desk"] = { nav: "advanced-desk", title: "Decision desks / Advanced PAS" };
   PAS.PAGE_META["advanced-detail"] = { nav: "advanced-desk", title: "Decision desks / Advanced PAS" };
-  PAS.PAGE_META["import-quote"] = { nav: "import-quote", title: "Integration / Import quote" };
   PAS.PAGE_META["invoice"] = { nav: "registry", title: "Records / Invoice" };
   PAS.PAGE_META["policy-document"] = { nav: "registry", title: "Records / Policy document" };
   PAS.PAGE_APIS["advanced-desk"] = [["GET", "/api/v1/advanced-transactions", "Advanced PAS transaction queue"], ["POST", "/api/v1/policies/{id}/rewrites", "Rewrite policy"]];
-  PAS.PAGE_APIS["import-quote"] = [["POST", "/api/v1/inbound/quote", "Imports a rating-quote payload and creates a policy from it"]];
   PAS.PAGE_APIS["invoice"] = [["POST", "/api/v1/policies/{policyId}/documents", "Renders and stores the invoice document"], ["GET", "/api/v1/policies/{policyId}/invoices/{docId}", "Returns the invoice as JSON — what the Download button saves"], ["POST", "/api/v1/policies/{policyId}/invoices/{docId}/send", "Marks the invoice delivered to Accounts"]];
   PAS.PAGE_APIS["policy-document"] = [["POST", "/api/v1/policies/{policyId}/documents", "Renders and stores the policy document"]];
   if (PAS.PAGE_APIS.detail) PAS.PAGE_APIS.detail.push(["GET", "/api/v1/policies/{policyId}/invoices/{docId}", "Downloads the invoice as JSON — the Billing module's own view of it"]);

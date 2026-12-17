@@ -34,8 +34,6 @@ PAS does **not** rate risks, underwrite submissions, bill premiums, or adjust cl
 
 **Other modules own:** pricing (Rating), risk acceptance (Underwriting), invoices (Billing), losses (Claims), templates/storage (Documents), treaties (Reinsurance), broker relationships (Distribution).
 
-The Rating hand-off is no longer just a diagram: **Integration → Import quote** accepts a real rating-engine quote payload (JSON) and mints an actual Active policy from it — see [Quote-to-policy-to-invoice flow](#quote-to-policy-to-invoice-flow) below.
-
 ---
 
 ## What PAS administers (policy lifecycle)
@@ -68,15 +66,6 @@ Bound (from UW) → Issue → Active (in-force)
 | **Renewal** | Process renewal into next term or record non-renewal | Yes |
 | **Transfer** | Change named insured while preserving policy continuity | Yes |
 | **Servicing log** | Record a service request against the policy (no financial change) | Yes |
-| **Quote import** | Turn a pasted rating-engine quote (JSON) into a real Active policy | Yes — step-progress (Verifying/Generating/Issuing), autofills named insured/producer/effective date/sum insured from the quote |
-
-### Quote-to-policy-to-invoice flow
-
-A rating-engine hand-off is simulated end to end from **Integration → Import quote**:
-
-1. Paste a quote JSON (several real-world payload shapes are recognized) → **Generate policy** mints a real Active policy, seeded with the quote's own per-coverage premium split.
-2. The policy's **Documents** tab generates a real itemized **invoice** from that quote's own numbers (line items, taxes/county rate or an itemized-taxes breakdown if the quote provides one), with Print, Download (JSON), and Send-to-accounts actions.
-3. Every policy — imported or seeded — also gets a full-detail, printable **policy document** (`policy-document.html`), viewable and exportable to PDF via the browser's print dialog.
 
 ### Policy record management
 
@@ -84,7 +73,7 @@ A rating-engine hand-off is simulated end to end from **Integration → Import q
 |---|---|
 | **Policy register** | Searchable book of all policies with status, product, state filters |
 | **Policy detail** | Tabbed single-policy view where each kind of data has one home tab and everything else links to it: Cover (coverages, fees, conditions), Parties, Vehicles & drivers, Transactions (open any row for its full detail), Terms & renewals (open a term for its versions, limit and renewal), Premium & commission, Claims & risk, Documents & notices. Laid out to match the Veridex v4.25 ERD |
-| **Policy document** | Full-detail, print/PDF-ready document per policy, generated on issue or import |
+| **Policy document** | Full-detail, print/PDF-ready document per policy, generated on issue |
 | **Invoice** | Itemized invoice generated from the bound quote/policy premium, with Print, Download (JSON), and Send-to-accounts |
 | **Transactions** | Append-only history per policy, each row opening to its decision, premium, changes, status history and notices; Audit logs view across the whole book, scoped to the request types a Broker/MGA role can actually raise |
 | **Held transactions** | Pending changes leave the policy untouched until an admin approves or declines |
@@ -156,7 +145,6 @@ The activity feed in the demo shows: **request → response → event → consum
 | **Audit logs** | Every policy transaction across the book, read-only (no submission, underwriting, bind or servicing rows) |
 | **Tasks** | Personal reminders and work assigned to other people; follow-up emails can add a reminder to chase |
 | **Records** | Policy register (PAS-owned) plus Brokers / MGA / Reinsurers / Customers reference screens, each now with its own loss-ratio/commission view for context — the underlying revenue still isn't a PAS-owned number, see below |
-| **Integration** | **Import quote** turns a pasted rating-engine quote into a real policy |
 | **Invoice / Policy document** | Generated per policy from the Documents tab — itemized invoice and full printable policy document |
 | **Reference screens** | Domain model, data model, API contract, architecture (PAS boundaries) |
 
@@ -185,11 +173,6 @@ These appear in the demo for **integration context** but are **not PAS responsib
 1. **Issue desk** → see bound policies waiting  
 2. Clear subjectivities (or observe auto-issue) → policy becomes **Active**  
 3. Check **Policy detail** → schedule and certificate in documents; issuance in ledger  
-
-### Import a rating quote into a policy
-1. **Integration → Import quote** → paste a rating-engine quote JSON  
-2. **Generate policy** → step-progress modal (Verifying/Generating/Issuing) → real Active policy created  
-3. **Policy detail → Documents** → generate the itemized **invoice** and the printable **policy document**  
 
 ### Administer a cancellation
 1. **Cancellation desk** → log request (reason, initiator, effective date)  
@@ -276,7 +259,6 @@ This prototype demonstrates standard **Policy Administration** capabilities foun
 - Event-driven integration with Billing, Claims, Documents, Reinsurance  
 - Policy register and inquiry  
 - Actuarial reporting basics: earned-premium loss ratio, combined ratio, commission-based revenue — not written premium mistaken for revenue  
-- Rating-engine intake (quote → policy → invoice) as a real, if simplified, integration flow  
 - WCAG/ARIA landmarks, focus management, and an i18n seam for localizable strings  
 
 ---

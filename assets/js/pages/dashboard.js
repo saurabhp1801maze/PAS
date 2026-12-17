@@ -402,7 +402,7 @@
     if (spec.scope === "producer") {
       var credit = PAS.brokerCredit(PAS.getActingIdentity());
       page.appendChild(ui.kpiSection({ label: "Credit limit", sub: "Premium not yet remitted counts against the limit" }, [
-        { label: "Available credit", value: PAS.moneyShort(credit.available), tone: credit.available > credit.limit * 0.2 ? "green" : "red", tip: "The premium you can still generate: " + PAS.money(credit.available) + ".", href: "import-quote.html" },
+        { label: "Available credit", value: PAS.moneyShort(credit.available), tone: credit.available > credit.limit * 0.2 ? "green" : "red", tip: "The premium you can still generate: " + PAS.money(credit.available) + "." },
         { label: "Credit limit", value: PAS.moneyShort(credit.limit), tip: PAS.money(credit.limit) },
         { label: "Used", value: PAS.moneyShort(credit.used), tone: "amber", tip: PAS.money(credit.bound) + " bound awaiting issue, plus " + PAS.money(credit.issued) + " on policies incepted in the last " + PAS.CREDIT_DAYS + " days." },
       ]));
